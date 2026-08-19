@@ -23,7 +23,8 @@ The host maps `ScreenHub` at `/ipc/screen` (`AddSignalRIPCServer()` + `MapIPCSer
 | `SetVolumeCommand` | Set volume. |
 | `SetTimelineCommand` | The shared-clock primitive: `Position` anchored to `AnchorUtc` (host clock), `IsPlaying`, `IsPrimary`. Sent only to sync-capable screens. |
 | `SetVideoCommand` | Blank/unblank the picture while the screen stays on the timeline (audio-only routing). |
-| `SetPitchCommand` | ⚠ Wired into the protocol and handled by the screen, but nothing sends it and the screen player ignores it — pitch is applied host-side at transcode time. Legacy of the pre-streaming architecture. |
+
+Pitch shifting is not a screen command: the host applies it when ffmpeg builds the stream, so a transposed song is a new stream rather than a message to the screens.
 
 Screens register with their capabilities (`supportsSync`, `supportsAudio`, `supportsVideo`) and report `ScreenPlaybackState` back (~every 250 ms and after each command). `EchoClock()` provides NTP-style clock-offset estimation (best of 5 round trips, resynced every 5 minutes). `StreamUrlRewriter` rewrites loopback stream URLs to the address each screen actually connected on, so multi-NIC hosts hand back reachable URLs.
 

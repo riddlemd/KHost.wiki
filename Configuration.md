@@ -15,7 +15,6 @@
 | `Playback.SyncStartLead` | 400 ms | How far in the future the shared-timeline start is scheduled, so every screen starts on the same instant. |
 | `LocalScreen.ExePath` | `KHost.Screen2` next to the host binary | Override for the screen executable path. |
 | `LocalScreen.ServerUri` | host's live listening address | SignalR hub URI passed to launched screen processes. The host injects the address it is actually bound on; set only to force a specific URI. |
-| `LocalScreen.ShowControls` | — | When false the host passes `--no-controls` to launched screens. ⚠ `KHost.Screen2` does not parse `--no-controls`; the option currently has no effect. |
 | `MediaStream.BaseAddress` | host's live listening address | Base URL embedded in HLS playlist URLs handed to screens and Cast receivers. |
 | `MediaStream.WorkingDirectory` | `%TEMP%/khost-streams` | Where per-session HLS output (`stream.m3u8` + segments) is written. |
 | `MediaStream.SegmentSeconds` | `2` | HLS segment length. |
