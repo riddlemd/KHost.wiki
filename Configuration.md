@@ -37,7 +37,7 @@ These are stored on the venue (`Venue.Settings`, a JSON column) and edited in th
 | `DuplicateSongWindowHours` | `4` | Window for the duplicate-song warning. |
 | `PromptBeforeRemovingSinger` | `true` | Confirmation prompt when removing a singer. |
 | `PromptBeforeRemovingPerformance` | `true` | Confirmation prompt when removing a queued performance. |
-| `ClearQueueOnClose` | `true` | Clear the queue when the app shuts down. |
+| `ClearQueueOnClose` | `true` | Clear the queue on any graceful shutdown — closing the window, Ctrl+C, `SIGTERM`. A force kill leaves the queue in place. |
 | `QueueRotation` | FIFO | Queue-rotation strategy and its parameters (see [[Plugins]] for the built-in modes). |
 
 ## Command-line flags

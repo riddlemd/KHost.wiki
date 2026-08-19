@@ -52,6 +52,13 @@ Several Abstractions interfaces are implemented outside Domain by design: `ICast
 5. Endpoints: the Blazor app, the SignalR hub at `/ipc/screen`, and `GET /media/{sessionId}/{fileName}`.
 6. Native shell: unless `--headless`, Kestrel is started, the live listening address is resolved (wildcard hosts normalized to `localhost`) and back-filled into `LocalScreen:ServerUri` and `MediaStream:BaseAddress`, and a `PhotinoWindow` (1440×900) opens on that URL. Window close stops the app and vice versa.
 
+## Shutdown
+
+Both shutdown tasks hang off `ApplicationStopping`, so they run on every graceful exit — closing the window (which calls `app.StopAsync()`), Ctrl+C, or a `SIGTERM` — but not on a force kill:
+
+- **HLS sessions are swept**: `IMediaStreamService.CloseAllAsync()` kills the ffmpeg processes and removes the per-session temp directories, which otherwise outlive the process.
+- **The singer queue is cleared**, if the selected venue has `ClearQueueOnClose` set. Failures are logged and swallowed: a queue that will not clear must not block the shutdown.
+
 ## Interaction dispatch (Domain → UI dialogs)
 
 Domain code never references UI types. It sends a typed request through `IInteractionDispatcher`, which resolves the matching `IInteractionHandler<TRequest, TResponse>` from DI; handlers bridge dialogs into awaitable calls with `TaskCompletionSource`. Handlers on master: duplicate-song confirmation, show-lyrics, edit-media.
