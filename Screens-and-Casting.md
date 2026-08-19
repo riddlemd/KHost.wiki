@@ -2,7 +2,9 @@
 
 ## Screen app (`KHost.Screen2`)
 
-A Photino desktop app that loads a local `screen-ui/index.html` and plays the host's HLS stream in a native `<video>` element (the platform web view's built-in HLS support). It decodes nothing from the library itself. Double-click toggles full screen; Escape exits it.
+A Photino desktop app that plays the host's HLS stream in a native `<video>` element (the platform web view's built-in HLS support). It decodes nothing from the library itself. Double-click toggles full screen; Escape exits it.
+
+The player page (`screen-ui/index.html` and `player.js`) is compiled into the executable as an embedded resource and handed to the web view as a string via Photino's `LoadRawString`, with the script inlined at startup — the screen has no page files on disk and serves nothing. Page edits therefore need a rebuild to take effect.
 
 - Launched from the host's Screens dialog (`LocalScreenProvider`), which injects the host's live address as `--server-uri`; it can also be run by hand (see [[Configuration]] for the flags).
 - Logs to `logs/` beside the screen executable, one file per screen id per day; files older than 7 days are pruned at startup.
