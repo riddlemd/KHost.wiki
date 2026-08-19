@@ -14,7 +14,7 @@ KHost uses two persistence mechanisms:
 | Entity | Key fields | Notes |
 |---|---|---|
 | `Media` | `FilePath` (unique), `Title`, `Artist`, `Format`, `Status`, `DateAdded` | Indexed by FTS5 (below). No navigation properties. |
-| `Venue` | `Name` (indexed, not unique), `Address`, `Phone`, `Enabled` | `Settings` is an owned `VenueSettings` stored as a JSON column (`OwnsOne(...).ToJson()`), including nested `QueueRotation` config. |
+| `Venue` | `Name` (unique), `Address`, `Phone`, `Enabled` | `Settings` is an owned `VenueSettings` stored as a JSON column (`OwnsOne(...).ToJson()`), including nested `QueueRotation` config. |
 | `KHostUser` | `Name` (unique), `PasswordHash`, `CreatedDate` | Many-to-many with groups; one-to-many with tips (cascade delete). |
 | `KHostUserGroup` | `Name` (unique), `IsAdmin`, `Permissions` (JSON column) | Two rows seeded with fixed GUIDs: Admin and Regular. |
 | `Performance` | `SingerId`, `MediaId`, `VenueId`, `QueuePosition`, `CreatedDate` | One queue/history entry. |
