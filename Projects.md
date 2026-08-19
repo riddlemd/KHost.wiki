@@ -24,4 +24,4 @@ The solution uses the `.slnx` (XML) format — open `KHost.slnx`; there is no `.
 | Project | Role |
 |---|---|
 | `KHost.UnitTests` | xUnit + NSubstitute. Mirrors the `src/` layout; repositories run against real in-memory SQLite. See [[Testing]]. |
-| `KHost.IntegrationTests` | Empty skeleton — contains only the `.csproj`, zero tests and no project references. New integration tests belong here. |
+| `KHost.IntegrationTests` | xUnit tests that drive real external tools — ffmpeg transcoding, the Chromecast emulator. Each suite guards its own presence. See [[Testing]]. |
