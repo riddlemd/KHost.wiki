@@ -72,13 +72,21 @@ The full conventions, including agent-facing gotchas, live in [`AGENTS.md`](http
 
 ## Schema changes
 
-`Venue.Settings` is a JSON column — adding/removing properties on `VenueSettings` is **not** a schema change and needs no migration reset. But EF reads keys missing from stored rows as `default`, ignoring property initializers, so a new setting that must default to true needs a data-only `json_set` backfill migration.
+`Venue.Settings` is a JSON column — adding or removing properties on `VenueSettings` is **not** a schema change and needs no migration at all. But EF reads keys missing from stored rows as `default`, ignoring property initializers, so a new setting that must default to true needs a data-only `json_set` backfill migration.
 
-Real schema changes (any `DbSet<T>` model):
+For a real schema change (any `DbSet<T>` model), add a migration:
 
-1. Delete `src/KHost.DataAccess/Migrations/` and the runtime DB.
+```bash
+dotnet ef migrations add <Name> --project src/KHost.DataAccess
+```
+
+Additive changes such as an index apply in place and leave both the runtime database and the hand-written `AddMediaFts` migration alone — see `AddTipVenueIndex`.
+
+Regenerating the chain from scratch is a separate, deliberate act rather than a step in adding a column. It destroys the local library, users and queue, and it drops the FTS5 setup on the floor:
+
+1. Delete `src/KHost.DataAccess/Migrations/` and the runtime database.
 2. `dotnet ef migrations add InitialSchema --project src/KHost.DataAccess`
-3. Recreate the `AddMediaFts` migration by hand — the FTS5 table and its triggers are raw SQL EF will not regenerate (search throws `no such table: media_fts` without it). Copy the `Up`/`Down` SQL from a prior `AddMediaFts.cs`.
+3. Recreate `AddMediaFts` by hand — the FTS5 table and its triggers are raw SQL EF will not regenerate, and search throws `no such table: media_fts` without it. Copy the `Up`/`Down` SQL from a prior `AddMediaFts.cs`.
 
 ## Contributing
 
