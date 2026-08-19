@@ -27,7 +27,7 @@ The host maps `ScreenHub` at `/ipc/screen` (`AddSignalRIPCServer()` + `MapIPCSer
 
 Screens register with their capabilities (`supportsSync`, `supportsAudio`, `supportsVideo`) and report `ScreenPlaybackState` back (~every 250 ms and after each command). `EchoClock()` provides NTP-style clock-offset estimation (best of 5 round trips, resynced every 5 minutes). `StreamUrlRewriter` rewrites loopback stream URLs to the address each screen actually connected on, so multi-NIC hosts hand back reachable URLs.
 
-⚠ `ScreenPlaybackState.LoadedFilePath` holds the stream URL, not a file path — the name is a holdover from the file-playing screen.
+A screen reports `StreamUrl` — the stream it was pointed at, never a local path, since it opens nothing itself. The song title shown in the Screens dialog comes from the host, which is the side that knows which performance it loaded.
 
 ## Shared timeline
 
