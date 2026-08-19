@@ -19,8 +19,6 @@ The solution uses the `.slnx` (XML) format — open `KHost.slnx`; there is no `.
 | `KHost.AppHost` | .NET Aspire orchestrator. Launches `KHost.UserInterface` as an Aspire resource with the dashboard. |
 | `KHost.ServiceDefaults` | Shared Aspire defaults — OpenTelemetry, HTTP resilience, service discovery. Consumed via `builder.AddServiceDefaults()`. |
 
-⚠ `src/Plugins/` exists in the repository but is empty and referenced by nothing — plugins are **not** loaded from it (the runtime `plugins/` folder next to the binary is the load path). The directory is a leftover placeholder.
-
 ## `tests/`
 
 | Project | Role |

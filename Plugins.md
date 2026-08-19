@@ -4,7 +4,7 @@ KHost loads drop-in plugins at startup. A plugin is a folder containing a `manif
 
 ## Location and lifecycle
 
-- **Load path:** `plugins/<plugin-folder>/` next to the host binary (`AppContext.BaseDirectory/plugins`). The repo's `src/Plugins/` directory is **not** the load path (it is empty and unused).
+- **Load path:** `plugins/<plugin-folder>/` next to the host binary (`AppContext.BaseDirectory/plugins`). It is not part of the source tree — it is created wherever a plugin is installed, so a fresh build has no such folder.
 - Discovery and loading happen once, in `AddPlugins()` before the DI container is built. Each enabled plugin gets its own non-collectible `AssemblyLoadContext` with SDK/host assemblies resolved from the default context to preserve type identity. Enabling, disabling, or changing a plugin therefore requires an app restart (`PluginsService` tracks `RestartRequired`).
 - Enable/disable state and per-plugin settings persist in the JSON cache (`cache/plugins.json`, key `Plugins`).
 - Per-plugin failures never crash startup: a plugin ends up `Disabled`, `Enabled`, `Loaded`, `Incompatible` (API version mismatch), or `Errored`, shown in the Plugins manager at `/settings/plugins-manager`.

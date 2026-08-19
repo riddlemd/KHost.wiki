@@ -21,7 +21,7 @@ KHost uses two persistence mechanisms:
 | `Tip` | `UserId` (FK, cascade), `VenueId`, `Amount`, `PaymentMethod`, `CreatedDate` | |
 | `UserGroupMembership` | `(GroupId, UserId)` composite PK | Join entity for users ↔ groups; not exposed as a `DbSet` property — use `context.Set<UserGroupMembership>()`. |
 
-Only three foreign keys are enforced: `Tip.UserId` and the two `UserGroupMemberships` FKs (all cascade). `Performance.SingerId/MediaId/VenueId` and `Tip.VenueId` are bare indexed GUID columns with no FK or navigation — media, venues, and singers can be deleted without cascading into history.
+Only three foreign keys are enforced: `Tip.UserId` and the two `UserGroupMemberships` FKs (all cascade). `Performance.SingerId/MediaId/VenueId` are indexed GUID columns with no FK or navigation, and `Tip.VenueId` has neither an FK nor an index — media, venues, and singers can be deleted without cascading into history.
 
 ### Full-text search (FTS5)
 
