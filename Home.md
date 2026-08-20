@@ -26,7 +26,7 @@ The host transcodes each song once (FFmpeg → HLS) and serves the stream, so an
 ## Features
 
 - **Singer queue management** — add, remove, and reorder singers; configurable queue-rotation strategies per venue.
-- **Song / media search** — SQLite FTS5 (trigram) search over the local library.
+- **Song / media search** — SQLite FTS5 (trigram) search over the local library; plugin media providers join the same search, together or individually per source.
 - **Now-playing panel** — play, pause, stop (with fade), seek, and track position.
 - **Second-screen output over HLS** — one transcode shared by every consumer.
 - **Multiple screens, one timeline** — playback is anchored to a scheduled start; screens correct their playhead by seeking, never by rate-shifting, so nothing is pitch-bent to catch up.
