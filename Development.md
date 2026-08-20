@@ -34,6 +34,12 @@ dotnet run --project src/KHost.Screen2 -- --server-uri http://localhost:5251/ipc
 
 Screen logs land in `logs/` beside the screen executable, one file per screen id per day.
 
+### Verifying changes in the running app
+
+The repository carries a project skill at [`.claude/skills/run-khost/SKILL.md`](https://github.com/riddlemd/KHost/blob/master/.claude/skills/run-khost/SKILL.md) — the verified recipe for launching KHost and driving its native window (readiness checks, GUI automation via `cliclick`, a full playback pass with the log lines that prove each step, shutdown expectations). Agent sessions load it automatically when asked to run the app; it reads as a checklist for humans too.
+
+Its most important rule applies to anyone testing by hand: **every graceful exit clears the singer queue and queued performances** (the venue's `ClearQueueOnClose` defaults on and runs on shutdown — window close, Ctrl+C, and `SIGTERM` alike). Back up `src/KHost.UserInterface/bin/Debug/net10.0/cache/` before a test run that will stop the app, and restore it after, or the run eats the local queue.
+
 ### Hot reload
 
 ```bash
