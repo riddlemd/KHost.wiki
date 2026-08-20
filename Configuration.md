@@ -1,6 +1,6 @@
 # Configuration
 
-`src/KHost.UserInterface/appsettings.json` is the host's configuration file. Environment-specific overrides live in `appsettings.Development.json`. Options-pattern sections bind whether or not they appear in the file; absent keys use the defaults below.
+`src/KHost.UserInterface/appsettings.json` is the host's configuration file. Environment-specific overrides live in `appsettings.Development.json`, and machine-level changes made from the UI land in the [settings overlay](#the-settings-overlay-cachesettingsjson). Options-pattern sections bind whether or not they appear in the file; absent keys use the defaults below.
 
 ## Host settings
 
@@ -8,6 +8,7 @@
 |---|---|---|
 | `Logging` | — | Standard `Microsoft.Extensions.Logging` levels. Serilog is layered on top in `Program.cs`. |
 | `AllowedHosts` | `*` | ASP.NET Core host filter. |
+| `Auth.RequireLogin` | `true` | Whether the console asks for credentials. When off, every session runs as the console admin — see [[Users and Permissions]]. |
 | `Urls` | `http://0.0.0.0:5251` | Where Kestrel listens (semicolon-separated). Binds every interface so Cast receivers and off-machine screens can reach the stream; only `/media` and `/ipc/screen` are answered off-box (see [[Architecture]]). |
 | `FFmpegPath` | `null` | Path to the FFmpeg binary directory when it is not on `PATH`. |
 | `Playback.StopFadeDuration` | 5 s | Audio fade applied on stop. |
@@ -20,6 +21,15 @@
 | `MediaFileParsingService.*` | — | Filename-to-metadata parsing: `Format` (`ArtistFirst`/`TitleFirst`), `Separators`, `PrefixStripPatterns`, `TitleNoisePatterns`, `FeaturingPattern`, `FeaturingHandling`, `FallbackArtistName`. |
 
 Cast discovery is not configured here: it sweeps the whole network, so it is off at startup and enabled from the Screens dialog only while the dialog is open.
+
+## The settings overlay (`cache/settings.json`)
+
+The **App Settings** page (admin-only) edits a handful of machine-level settings from the UI. It does not rewrite `appsettings.json` — that stays a read-only deployment default — but writes a config-shaped overlay to `cache/settings.json`, registered as the last configuration source with reload-on-change:
+
+- **Applied live** (on the next read of the value): `Auth:RequireLogin`, `Playback:StopFadeDuration`, `Playback:SyncStartLead`, `MediaStream:SegmentSeconds`.
+- **Needs a restart**: `FFmpegPath` — the page flags this after saving.
+
+Turning the login requirement on is refused while no admin-group user has a password; see [[Users and Permissions]].
 
 ## Per-venue settings
 
@@ -46,6 +56,7 @@ These are stored on the venue (`Venue.Settings`, a JSON column) and edited in th
 |---|---|
 | `--headless` | No native Photino window; the console is served to a browser. |
 | `--start-page <route>` | One-time redirect to the given route on first load. |
+| `--reset-password <username>` | Resets the user's password to a generated one, prints it, and exits. Run while the host is stopped ([[Users and Permissions]]). |
 
 **Screen (`KHost.Screen2`):**
 

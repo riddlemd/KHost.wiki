@@ -31,13 +31,13 @@ A build that fails on `npm run copy:vendors` means `node_modules` is missing: ru
 
 ## First run
 
-A 3-step setup wizard at `/setup` walks through creating an admin user, configuring the first venue, and importing an initial media library.
+A setup wizard at `/setup` walks through four steps: choosing whether the console requires sign-in, creating an admin user (skipped when sign-in is off), configuring the first venue, and importing an initial media library. With sign-in required, the console then asks for the admin credentials — see [[Users and Permissions]].
 
 ## Runtime files on disk
 
 | Location | Contents |
 |---|---|
-| `./cache/*.json` | Queue and venue state; the queue survives restarts. |
+| `./cache/*.json` | Queue and venue state (the queue survives restarts), the last signed-in username, and the [settings overlay](Configuration#the-settings-overlay-cachesettingsjson) written by App Settings. |
 | `./cache/khost.db` | SQLite song library, created on first run. |
 | `./logs/*.log` | Daily-rolling logs; entries older than 7 days are pruned at startup. |
 

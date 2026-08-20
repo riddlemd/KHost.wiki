@@ -14,7 +14,8 @@ The host transcodes each song once (FFmpeg → HLS) and serves the stream, so an
 | Page | Contents |
 |---|---|
 | [[Getting Started]] | Prerequisites, running from source, first-run wizard, runtime files |
-| [[Configuration]] | `appsettings.json` reference, per-venue settings, command-line flags |
+| [[Configuration]] | `appsettings.json` reference, settings overlay, per-venue settings, command-line flags |
+| [[Users and Permissions]] | Sign-in, permission gates, the login requirement, password recovery |
 | [[Architecture]] | Layering, runtime data flow, startup, network access policy |
 | [[Projects]] | Every project in the solution and its role |
 | [[Screens and Casting]] | Screen app, IPC protocol, shared timeline, Chromecast |
@@ -34,8 +35,8 @@ The host transcodes each song once (FFmpeg → HLS) and serves the stream, so an
 - **Chromecast output** — receivers discovered on demand and driven over CASTV2 (Google Default Media Receiver). One receiver at a time; a receiver is deliberately not a screen and never holds the timeline.
 - **Screens survive a lost host** — a screen that loses the host pauses and says so.
 - **Library managers** — Settings pages for media, singers, groups, venues, tips, and plugins, with a bulk media editor.
-- **First-run setup wizard** at `/setup` — admin user, first venue, initial media import.
-- **User accounts** — named groups, granular permissions, Argon2id password hashing.
+- **First-run setup wizard** at `/setup` — security choice, admin user, first venue, initial media import.
+- **User accounts and sign-in** — cookie authentication with per-permission gates, named groups, Argon2id password hashing, a Lock action, and an optional single-operator mode with no login at all ([[Users and Permissions]]).
 - **Tip tracking** — per-singer tips with amount, payment method, and notes.
 - **Lyrics lookup** — plain-text lyrics from [LRCLIB.NET](https://lrclib.net).
 - **Plugin system** — drop-in plugins provide media search providers and queue-rotation modes ([[Plugins]]).

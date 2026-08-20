@@ -3,6 +3,7 @@
 - [[Home]]
 - [[Getting Started]]
 - [[Configuration]]
+- [[Users and Permissions]]
 
 **Architecture**
 
