@@ -13,7 +13,7 @@ KHost uses two persistence mechanisms:
 
 | Entity | Key fields | Notes |
 |---|---|---|
-| `Media` | `FilePath` (unique), `Title`, `Artist`, `Format`, `Status`, `DateAdded` | Indexed by FTS5 (below). No navigation properties. |
+| `Media` | `FilePath` (unique), `Title`, `Artist`, `Format`, `Status`, `DateAdded`, `FileSize`, `SampledHash`, `ContentHash` | Indexed by FTS5 (below). The size and hashes drive import dedup (see [Import deduplication](#import-deduplication)); `FileSize` and `ContentHash` are indexed, neither uniquely. No navigation properties. |
 | `Venue` | `Name` (unique), `Address`, `Phone`, `Enabled` | `Settings` is an owned `VenueSettings` stored as a JSON column (`OwnsOne(...).ToJson()`), including nested `QueueRotation` config. |
 | `KHostUser` | `Name` (unique), `PasswordHash`, `CreatedDate` | Many-to-many with groups; one-to-many with tips (cascade delete). |
 | `KHostUserGroup` | `Name` (unique), `IsAdmin`, `Permissions` (JSON column) | Two rows seeded with fixed GUIDs: Admin and Regular. |
@@ -23,10 +23,37 @@ KHost uses two persistence mechanisms:
 
 Only three foreign keys are enforced: `Tip.UserId` and the two `UserGroupMemberships` FKs (all cascade). `Performance.SingerId/MediaId/VenueId` and `Tip.VenueId` are indexed GUID columns with no FK or navigation, so media, venues, and singers can be deleted without cascading into history — deliberately, so deleting a song does not erase the record that someone sang it.
 
+### Import deduplication
+
+Import decides whether a file is already in the library by its bytes, not its name, so a song that
+was renamed, moved, or copied into a second folder is recognised instead of imported twice. Three
+tiers, cheapest first:
+
+1. **Size** — `Media.FileSize`. A file whose size matches no row is new, and is never opened during
+   filtering.
+2. **Sampled hash** — `Media.SampledHash`, a SHA-256 over the length plus the first and last 64 KB.
+   Only files whose size collides pay for this. It cannot see a difference confined to the middle
+   of a file, which is why it never decides on its own.
+3. **Full hash** — `Media.ContentHash`, SHA-256 over the whole file, computed only to confirm a
+   sampled match. A false positive would silently drop a song the user wanted, which is worse than
+   a duplicate row.
+
+Same-size files are commoner in a karaoke library than elsewhere: CD+G is fixed-rate at 96 bytes per
+1/300 s, so `.cdg` sizes land on a coarse grid. The confirm step carries that weight.
+
+Rows imported before fingerprints existed are measured (a stat, no read) at the start of the next
+import run; their hashes fill in lazily, only when a size collision actually needs them. Duplicates
+*within* one selection are caught too, not just against the stored library.
+
+This catches byte-identical files only — the same song re-encoded is a different file, and
+recognising that would need audio fingerprinting, which KHost does not do. The path lookup
+(`GetExistingFilePathsAsync`) remains for the media browser, which flags already-imported files
+while listing a folder.
+
 ### Full-text search (FTS5)
 
 - Virtual table `media_fts` — `fts5(media_id UNINDEXED, title, artist, notes, tokenize = 'trigram')`.
-- Kept in sync by three SQLite triggers on `Media` (`media_ai`/`media_au`/`media_ad`); the `AddMediaFts` migration also backfills existing rows.
+- Kept in sync by three SQLite triggers on `Media` (`media_ai`/`media_au`/`media_ad`); the `AddMediaFts` migration also backfills existing rows. `media_au` fires only on `Title`/`Artist`/`Notes`, so writing a fingerprint back does not re-index the search row.
 - `MediaRepository.SearchAsync` sanitizes the query (strips FTS metacharacters, quotes tokens) and joins through `media_fts` ordered by `bm25()`. Supplying a `SortDescriptor` replaces the bm25 relevance ordering entirely. A query with no usable tokens falls back to plain `LIKE`-style filtering.
 - The FTS table and triggers are hand-written raw SQL inside the `AddMediaFts` migration — EF cannot scaffold them. See the migration-reset procedure in [[Development]].
 
