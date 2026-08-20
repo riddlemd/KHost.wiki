@@ -26,7 +26,7 @@ KHost loads drop-in plugins at startup. A plugin is a folder containing a `manif
 
 The loader registers exported types implementing:
 
-- **`IMediaProvider`** — an external media search source (`SearchAsync` returning `MediaSearchEntity` results with `MediaProviderAction`s). The host's own library search is the built-in `DefaultMediaProvider`. Every registered provider appears automatically in the media search split button — the main button searches all providers at once, and the dropdown lists each provider by `DisplayName` for a search scoped to just that source (`IMediaSearchService.SearchAsync(query, source)`). A provider that throws is logged and skipped, never fatal to the search.
+- **`IMediaProvider`** — an external media search source (`SearchAsync` returning `MediaSearchEntity` results with `MediaProviderAction`s). The host's own library search is the built-in `LocalMediaProvider`. Every registered provider appears automatically in the media search split button. The main button searches the local library only — remote providers cost a round trip each to a metered or rate-limited service, so reaching them is always explicit: the dropdown lists each provider by `DisplayName` for a search scoped to that source (`IMediaSearchService.SearchAsync(query, source)`), plus an **All providers** entry (`SearchAllAsync`) once more than one is registered. A provider that throws is logged and skipped, never fatal to the search.
 - **`IQueueRotationMode`** — a queue-rotation strategy with `Id`/`Name`/`Description`, selectable per venue. Ids already taken by the host or an earlier-loaded plugin win.
 
 ## Built-in queue rotation
