@@ -9,7 +9,6 @@
 | `Logging` | — | Standard `Microsoft.Extensions.Logging` levels. Serilog is layered on top in `Program.cs`. |
 | `AllowedHosts` | `*` | ASP.NET Core host filter. |
 | `Urls` | `http://0.0.0.0:5251` | Where Kestrel listens (semicolon-separated). Binds every interface so Cast receivers and off-machine screens can reach the stream; only `/media` and `/ipc/screen` are answered off-box (see [[Architecture]]). |
-| `Audio.Volume` | `1.0` | Master audio volume (`0.0`–`1.0`). |
 | `FFmpegPath` | `null` | Path to the FFmpeg binary directory when it is not on `PATH`. |
 | `Playback.StopFadeDuration` | 5 s | Audio fade applied on stop. |
 | `Playback.SyncStartLead` | 400 ms | How far in the future the shared-timeline start is scheduled, so every screen starts on the same instant. |
@@ -28,7 +27,7 @@ These are stored on the venue (`Venue.Settings`, a JSON column) and edited in th
 
 | Setting | Default | Purpose |
 |---|---|---|
-| `DefaultVolume` | `100` | Venue starting volume. |
+| `DefaultVolume` | `100` | Playback volume (0–100) sent to the audible screen. Applies immediately when the venue is selected or its settings change. |
 | `OnScreenDisconnect` | `ResumeOnReconnect` | What playback does when the last screen disconnects. |
 | `ShowEstimatedWaitTime` | `true` | Show estimated wait per queued singer. |
 | `TippingEnabled` | `true` | Enable tip recording. |
