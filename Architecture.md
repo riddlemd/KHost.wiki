@@ -54,10 +54,11 @@ Several Abstractions interfaces are implemented outside Domain by design: `ICast
 
 ## Shutdown
 
-Both shutdown tasks hang off `ApplicationStopping`, so they run on every graceful exit — closing the window (which calls `app.StopAsync()`), Ctrl+C, or a `SIGTERM` — but not on a force kill:
+All three shutdown tasks hang off `ApplicationStopping`, so they run on every graceful exit — closing the window (which calls `app.StopAsync()`), Ctrl+C, or a `SIGTERM` — but not on a force kill:
 
 - **HLS sessions are swept**: `IMediaStreamService.CloseAllAsync()` kills the ffmpeg processes and removes the per-session temp directories, which otherwise outlive the process.
 - **The singer queue is cleared**, if the selected venue has `ClearQueueOnClose` set. Failures are logged and swallowed: a queue that will not clear must not block the shutdown.
+- **Screens the host launched are closed**: `IScreenProvider.CloseSpawnedScreens()` kills the child processes `LocalScreenProvider` started. Screens the host did not spawn — anything on another machine — keep running and fall back to their lost-host behaviour, so quitting never takes down a display someone else is driving. This is a kill of our own children, deliberately not a message on the hub, which would reach every screen. It has to live here rather than in the provider's `Dispose`: on macOS closing the window tears the process down inside Photino, so container disposal never runs.
 
 ## Interaction dispatch (Domain → UI dialogs)
 

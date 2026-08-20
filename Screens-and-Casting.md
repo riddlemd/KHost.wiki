@@ -7,6 +7,7 @@ A Photino desktop app that plays the host's HLS stream in a native `<video>` ele
 The player page (`screen-ui/index.html` and `player.js`) is compiled into the executable as an embedded resource and handed to the web view as a string via Photino's `LoadRawString`, with the script inlined at startup — the screen has no page files on disk and serves nothing. Page edits therefore need a rebuild to take effect.
 
 - Launched from the host's Screens dialog (`LocalScreenProvider`), which injects the host's live address as `--server-uri`; it can also be run by hand (see [[Configuration]] for the flags).
+- A screen the host launched is closed when the host shuts down. One started by hand, or running on another machine, is left alone and falls back to its lost-host behaviour.
 - Logs to `logs/` beside the screen executable, one file per screen id per day; files older than 7 days are pruned at startup.
 - **Lost host:** the connection auto-reconnects; if the host is still gone after a 5-second grace period the screen pauses and shows a "Lost the host" overlay rather than playing on where nobody can stop it.
 
