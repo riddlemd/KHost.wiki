@@ -19,7 +19,7 @@ The host transcodes each song once (FFmpeg → HLS) and serves the stream, so an
 | [[Architecture]] | Layering, runtime data flow, startup, network access policy |
 | [[Projects]] | Every project in the solution and its role |
 | [[Screens and Casting]] | Screen app, IPC protocol, shared timeline, Chromecast |
-| [[Data and Persistence]] | Database schema, full-text search, JSON cache, migrations |
+| [[Data and Persistence]] | Database schema, text folding, full-text search, JSON cache, migrations |
 | [[Plugins]] | Plugin SDK, manifest format, loading, extension points |
 | [[Development]] | Contributor workflow, conventions, hot reload, SCSS |
 | [[Testing]] | Test projects, infrastructure, external-tool requirements |
@@ -27,7 +27,7 @@ The host transcodes each song once (FFmpeg → HLS) and serves the stream, so an
 ## Features
 
 - **Singer queue management** — add, remove, and reorder singers; configurable queue-rotation strategies per venue.
-- **Song / media search** — SQLite FTS5 (trigram) search over the local library; plugin media providers join the same search, together or individually per source.
+- **Song / media search** — SQLite FTS5 (trigram) search over the local library, forgiving about how a name is spelled: `bjork` finds Björk and `kesha` finds Ke$ha, because stored text and query are folded the same way. A plain search reads the local library only; plugin providers are searched when asked for, individually or all at once.
 - **Now-playing panel** — play, pause, stop (with fade), seek, and track position.
 - **Second-screen output over HLS** — one transcode shared by every consumer.
 - **Multiple screens, one timeline** — playback is anchored to a scheduled start; screens correct their playhead by seeking, never by rate-shifting, so nothing is pitch-bent to catch up.

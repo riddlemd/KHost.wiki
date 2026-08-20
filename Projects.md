@@ -7,7 +7,7 @@ The solution uses the `.slnx` (XML) format — open `KHost.slnx`; there is no `.
 | Project | Role |
 |---|---|
 | `KHost.Abstractions` | All interfaces and shared models. No project references. |
-| `KHost.Domain` | Business logic and stateful singleton services: singer queue, playback, screen coordination, HLS transcoding, media import/parsing/search, venues, users, groups, tips, auth (Argon2id), lyrics, JSON file cache, queue-rotation strategies, plugin loading. Uses TagLibSharp and FFMpegCore. |
+| `KHost.Domain` | Business logic and stateful singleton services: singer queue, playback, screen coordination, HLS transcoding, media import/parsing/search, venues, users, groups, tips, auth (Argon2id), lyrics, JSON file cache, queue-rotation strategies, plugin loading. Also `Orthography`, the spelling rules search folds text with. Uses TagLibSharp, FFMpegCore and Unidecode.NET. |
 | `KHost.DataAccess` | EF Core 10 + SQLite persistence for the song library, users, groups, performances, and tips. See [[Data and Persistence]]. |
 | `KHost.UserInterface` | Blazor Server app — the host console. Razor components under `Components/`. Hosts the IPC hub at `/ipc/screen` and the HLS endpoint at `/media/{sessionId}/{fileName}`. |
 | `KHost.Screen2` | Photino desktop app for karaoke video/audio output. Connects to the host hub as a SignalR client and plays the host's HLS stream. References `Abstractions`, `Telemetry`, and `IPC.SignalR`. |
