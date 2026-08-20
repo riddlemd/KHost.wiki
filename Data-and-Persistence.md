@@ -54,7 +54,12 @@ while listing a folder.
 
 - Virtual table `media_fts` — `fts5(media_id UNINDEXED, title, artist, notes, tokenize = 'trigram')`.
 - Kept in sync by three SQLite triggers on `Media` (`media_ai`/`media_au`/`media_ad`); the `AddMediaFts` migration also backfills existing rows. `media_au` fires only on `Title`/`Artist`/`Notes`, so writing a fingerprint back does not re-index the search row.
-- `MediaRepository.SearchAsync` sanitizes the query (strips FTS metacharacters, quotes tokens) and joins through `media_fts` ordered by `bm25()`. Supplying a `SortDescriptor` replaces the bm25 relevance ordering entirely. A query with no usable tokens falls back to plain `LIKE`-style filtering.
+- `MediaRepository.SearchAsync` sanitizes the query (strips FTS metacharacters, quotes tokens) and joins through `media_fts` ordered by `bm25()`. Supplying a `SortDescriptor` replaces the bm25 relevance ordering entirely.
+- The index is trigram, so it cannot hold a term shorter than three characters. A query containing one — or one left empty after the metacharacters are stripped — skips FTS and falls through to the substring search below, which is why typing `so` finds "Plain Song" and typing `***` finds nothing rather than everything.
+
+### Free-text search outside FTS
+
+Repositories that expose free-text search declare `SearchableTextFields`, and `BaseRepository` then matches in .NET with `OrdinalIgnoreCase` instead of in SQL. This is not a preference: the bundled SQLite folds ASCII only, so a stored `ZOË` never matches a typed `zoë` through `lower()` or `NOCASE`, and the miss is silent — the operator concludes the row is not there. The query streams and keeps only matching rows, so peak memory is the size of the result set rather than the table. Media (title, artist, notes), users, user groups, venues, and tip notes all go through it.
 - The FTS table and triggers are hand-written raw SQL inside the `AddMediaFts` migration — EF cannot scaffold them. See the migration-reset procedure in [[Development]].
 
 ### Repositories
