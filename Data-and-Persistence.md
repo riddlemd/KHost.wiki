@@ -16,9 +16,9 @@ KHost uses two persistence mechanisms:
 | `Media` | `FilePath` (unique), `Title`, `Artist`, `Format`, `Status`, `DateAdded`, `SearchFolded`, `FileSize`, `SampledHash`, `ContentHash` | `SearchFolded` is what search matches on and what FTS5 indexes (below). The size and hashes drive import dedup (see [Import deduplication](#import-deduplication)); `FileSize` and `ContentHash` are indexed, neither uniquely. No navigation properties. |
 | `Venue` | `Name` (unique), `NameFolded`, `Address`, `Phone`, `Enabled` | `Settings` is an owned `VenueSettings` stored as a JSON column (`OwnsOne(...).ToJson()`), including nested `QueueRotation` config. |
 | `KHostUser` | `Name`, `NameFolded` (unique), `PasswordHash`, `CreatedDate` | Uniqueness is on the **folded** name, not on `Name COLLATE NOCASE` — NOCASE folds ASCII only, so it let two singers exist whose names differed just outside ASCII. Many-to-many with groups; one-to-many with tips (cascade delete). |
-| `KHostUserGroup` | `Name` (unique), `NameFolded`, `IsAdmin`, `Permissions` (JSON column) | Two rows seeded with fixed GUIDs: Admin and Regular. |
+| `KHostUserGroup` | `Name` (unique), `NameFolded`, `IsAdmin`, `ExcludeFromSingerQueue`, `Permissions` (JSON column) | Two rows seeded with fixed GUIDs: Admin and Regular. |
 | `Performance` | `SingerId`, `MediaId`, `VenueId`, `QueuePosition`, `CreatedDate` | One queue/history entry. |
-| `Tip` | `UserId` (FK, cascade), `VenueId`, `Amount`, `PaymentMethod`, `CreatedDate`, `NotesFolded` | |
+| `Tip` | `UserId` (FK, cascade), `VenueId`, `AmountInCents`, `PaymentMethod`, `CreatedDate`, `NotesFolded` | Money is whole cents, never a decimal — see below. |
 | `UserGroupMembership` | `(GroupId, UserId)` composite PK | Join entity for users ↔ groups; not exposed as a `DbSet` property — use `context.Set<UserGroupMembership>()`. |
 
 Only three foreign keys are enforced: `Tip.UserId` and the two `UserGroupMemberships` FKs (all cascade). `Performance.SingerId/MediaId/VenueId` and `Tip.VenueId` are indexed GUID columns with no FK or navigation, so media, venues, and singers can be deleted without cascading into history — deliberately, so deleting a song does not erase the record that someone sang it.
@@ -54,8 +54,8 @@ while listing a folder.
 
 Generated from a database built by running every migration, so this is the shape on disk rather
 than the shape of the model. SQLite has only five storage classes, so `TEXT` covers a lot of ground
-here: GUIDs, `DateTime`, `TimeSpan`, and `decimal` (`Tips.Amount`) are all stored as text, and
-booleans (`Enabled`, `IsAdmin`) as `INTEGER`. The three enforced foreign keys are visible below —
+here: GUIDs, `DateTime` and `TimeSpan` are all stored as text, and booleans (`Enabled`,
+`IsAdmin`) as `INTEGER`. The three enforced foreign keys are visible below —
 `Performances` deliberately has none, so deleting a song does not erase the record that someone
 sang it.
 
@@ -96,6 +96,7 @@ sang it.
 | `Name` | TEXT | no | unique |
 | `Description` | TEXT | no | — |
 | `IsAdmin` | INTEGER | no | — |
+| `ExcludeFromSingerQueue` | INTEGER | no | — |
 | `Permissions` | JSON | no | — |
 | `NameFolded` | TEXT | no | — |
 
@@ -138,10 +139,17 @@ sang it.
 | `CreatedDate` | TEXT | no | indexed |
 | `UserId` | TEXT | no | FK → `Users.Id` (cascade), indexed |
 | `VenueId` | TEXT | yes | indexed |
-| `Amount` | TEXT | no | — |
+| `AmountInCents` | INTEGER | no | — |
 | `PaymentMethod` | INTEGER | no | — |
 | `Notes` | TEXT | no | — |
 | `NotesFolded` | TEXT | no | — |
+
+#### Money
+
+Tips are stored as whole cents in an `INTEGER`, not as a decimal. SQLite has no decimal type, so
+EF Core stores one as `TEXT` — which sorts lexicographically (`"9.00"` above `"10.00"`) and makes
+`SUM` coerce through a float. Presentation and entry are `$00.00`; nothing between the two ever
+holds a fraction.
 
 `media_fts` and its shadow tables (`media_fts_data`, `media_fts_idx`, `media_fts_docsize`,
 `media_fts_config`, `media_fts_content`) are omitted — they belong to FTS5 and are described below.

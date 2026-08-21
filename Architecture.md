@@ -52,6 +52,26 @@ Several Abstractions interfaces are implemented outside Domain by design: `ICast
 5. Endpoints: the Blazor app, the SignalR hub at `/ipc/screen`, `GET /media/{sessionId}/{fileName}`, and the native-form auth endpoints `POST /auth/login` / `POST /auth/logout`.
 6. Native shell: unless `--headless`, Kestrel is started, the live listening address is resolved (wildcard hosts normalized to `localhost`) and back-filled into `LocalScreen:ServerUri` and `MediaStream:BaseAddress`, and a `PhotinoWindow` (1440×900) opens on that URL. Window close stops the app and vice versa.
 
+## The window is an appliance
+
+A Release build's native window stops behaving like a browser. `SetDevToolsEnabled(false)` closes
+the developer tools natively on all three platforms — both the "Inspect Element" item in a text
+field's own menu and the F12 / Cmd-Opt-I shortcuts, neither of which the page can reach. Deliberately
+not `SetContextMenuEnabled(false)`: on Windows and Linux that is all-or-nothing and would take cut,
+copy and paste with it, and on macOS it is a documented no-op. `wwwroot/js/shell-lockdown.js`
+suppresses the page context menu everywhere except a field being typed into, and blocks the reload,
+back/forward and view-source shortcuts along with the mouse thumb buttons.
+
+The gate is the **build configuration**, not the environment: a Debug build keeps its tools. It
+cannot be the environment, because an unpublished run has to stay in Development to serve its static
+web assets at all — start one in Production and the page arrives with no CSS and no
+`blazor.web.js`.
+
+One honest limitation: reload and back navigation cannot be fully closed from application code.
+The settings that govern them are not exposed by Photino, and blocking their keys from JavaScript is
+unreliable on every platform — WebView2 in particular handles them before the DOM sees the event.
+The JavaScript stops casual attempts; it will not stop a determined operator.
+
 ## Shutdown
 
 All three shutdown tasks hang off `ApplicationStopping`, so they run on every graceful exit — closing the window (which calls `app.StopAsync()`), Ctrl+C, or a `SIGTERM` — but not on a force kill:

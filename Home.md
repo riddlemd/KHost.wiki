@@ -26,7 +26,7 @@ The host transcodes each song once (FFmpeg → HLS) and serves the stream, so an
 
 ## Features
 
-- **Singer queue management** — add, remove, and reorder singers; configurable queue-rotation strategies per venue.
+- **Singer queue management** — add, remove, and reorder singers; configurable queue-rotation strategies per venue. The name field suggests singers from the roster as it is typed, grouped by the venue each last sang at, this venue first.
 - **Song / media search** — SQLite FTS5 (trigram) search over the local library, forgiving about how a name is spelled: `bjork` finds Björk and `kesha` finds Ke$ha, because stored text and query are folded the same way. A plain search reads the local library only; plugin providers are searched when asked for, individually or all at once.
 - **Now-playing panel** — play, pause, stop (with fade), seek, and track position.
 - **Second-screen output over HLS** — one transcode shared by every consumer.
@@ -37,10 +37,11 @@ The host transcodes each song once (FFmpeg → HLS) and serves the stream, so an
 - **Library managers** — Settings pages for media, singers, groups, venues, tips, and plugins, with a bulk media editor.
 - **First-run setup wizard** at `/setup` — security choice, admin user, first venue, initial media import.
 - **User accounts and sign-in** — cookie authentication with per-permission gates, named groups, Argon2id password hashing, a Lock action, and an optional single-operator mode with no login at all ([[Users and Permissions]]).
-- **Tip tracking** — per-singer tips with amount, payment method, and notes.
+- **Tip tracking** — per-singer tips with amount, payment method, and notes; stored as whole cents, entered and shown as `$00.00`.
 - **Lyrics lookup** — plain-text lyrics from [LRCLIB.NET](https://lrclib.net).
 - **Plugin system** — drop-in plugins provide media search providers and queue-rotation modes ([[Plugins]]).
-- **Themeable UI** — switchable CSS themes.
+- **Themeable UI** — switchable CSS themes, laid out for 1440px and usable down to about 700px.
+- **An appliance, not a browser** — in its own window a Release build has no page context menu outside text fields, no developer tools, and no reload or back shortcuts ([[Architecture]]).
 - **Observability** — Serilog and OpenTelemetry with OTLP export, custom metrics and trace activities.
 
 ## Tech stack

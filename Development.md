@@ -63,6 +63,43 @@ SCSS compiles inside `dotnet build` (AspNetCore.SassCompiler) — there is no se
 - Shared blocks live under `wwwroot/scss` and are pulled in via `app.scss`. Only `app.scss` and `themes/*` should lack a `_` prefix — any other file without one compiles to its own stylesheet.
 - Top-level class names are prefixed `kh-`, with [BEM](https://getbem.com/introduction/) naming. No inline `style` attributes, no `<style>` blocks. Bootstrap Icons only — no Bootstrap CSS/JS; its utility classes resolve to nothing.
 
+### Narrow layouts
+
+The console is laid out for roughly 1440px and holds together down to about 700px. Two different
+widths decide what shrinks, and picking the wrong one is the usual mistake:
+
+- **Panels answer to `@container`.** `panel-resize.js` writes a pixel width onto the queue column,
+  so a panel can be 180px wide in a 1440px window. Anything inside a panel keys off a named
+  container (`kh-queue`, `kh-singer-info`, `kh-media-search`), never the viewport.
+- **The header answers to `@media`.** It spans the window, with no splitter between it and the
+  viewport, so window width is the only width it has.
+
+Set thresholds against a panel's *measured* width at 1440, not a round number — the queue column is
+about 283px there, so a 300px threshold would put a full-screen console into narrow mode.
+
+For a control to shrink at all it usually needs `min-width: 0` as well as `white-space: nowrap`:
+without it a flex item cannot go below its longest word, so it pushes its neighbours off the row
+instead of truncating.
+
+### Scoped CSS across a component boundary
+
+A scoped rule only matches elements the component itself renders. A class handed to another
+component — `<Icon Class="…" />`, `<InputNumber class="…" />`, anything inside a `RenderFragment`
+passed as a parameter — lands on markup that carries a different scope id or none at all, and the
+rule silently matches nothing. Reach it with `::deep` from an ancestor the component does render:
+
+```scss
+.kh-thing__row {
+    ::deep .kh-thing__field { width: 120px; }
+}
+```
+
+Never lead with `::deep &__x` — the `&` expands to the parent and swallows it, leaving a selector
+the browser drops.
+
+`.kh-card__body` pads a direct `<form>` child and nothing else, so a card body without a form needs
+its own padding.
+
 ## Code conventions
 
 - Interfaces live in `KHost.Abstractions`, concrete types in their implementation project, registered in that project's `ProjectExtensions` (`AddDomain()` / `AddDataAccess()` / …); UI-only services in `Program.cs`.

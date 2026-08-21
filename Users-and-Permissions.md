@@ -19,6 +19,11 @@ Permissions are the `KHostPermission` enum ([`src/KHost.Abstractions/Models/KHos
 
 At startup one authorization policy is registered per enum value — admins pass all of them — so a page gates itself with `[Authorize(Policy = nameof(KHostPermission.X))]` and no gate needs its own logic. The claims come from `KHostClaimsFactory`: an `Admin` role claim plus one `khost:permission` claim per permission. The settings menu only lists the pages the signed-in user can open; App Settings is admin-only.
 
+A group can also be marked **Not A Singer**, which keeps its members out of the singer queue's
+suggestions — a login account is a user like any other, and would otherwise be offered alongside
+the people waiting to sing. The flag is on the group rather than the user, so an account is left
+out by virtue of what it belongs to. The seeded **Admin** group has it set.
+
 Group membership and permissions are edited in the **User Groups Manager**; users, including their passwords, in the **Users Manager** (a blank password field leaves the password unchanged).
 
 ## The login requirement
