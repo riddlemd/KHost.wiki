@@ -123,7 +123,7 @@ For a real schema change (any `DbSet<T>` model), add a migration:
 dotnet ef migrations add <Name> --project src/KHost.DataAccess
 ```
 
-Additive changes such as an index apply in place and leave both the runtime database and the hand-written `AddMediaFts` migration alone — see `AddTipVenueIndex`.
+Additive changes such as an index apply in place and leave both the runtime database and the hand-written `AddMediaFts` migration alone.
 
 Regenerating the chain from scratch is a separate, deliberate act rather than a step in adding a column. It destroys the local library, users and queue, and it drops the FTS5 setup on the floor:
 
