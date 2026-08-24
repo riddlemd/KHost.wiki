@@ -18,7 +18,7 @@ The line between the two projects: a test that needs anything outside the proces
 
 ## KHost.UnitTests
 
-xUnit + NSubstitute. Test classes mirror the `src/` layout (`Domain/Services/Foo.cs` → `Domain/Services/FooTests.cs`); names follow `MethodUnderTest_Scenario_ExpectedBehavior`; substitutes live in field initializers; `StateChanged` is tested with a counter lambda. The suite is deliberately skip-free.
+xUnit + NSubstitute. Test classes mirror the `src/` layout (`Domain/Services/Foo.cs` → `Domain/Services/FooTests.cs`); names follow `MethodUnderTest_Scenario_ExpectedBehavior`; substitutes live in field initializers; an announcement is tested by subscribing a counter to the real broker the service was built with, or by substituting `IMessageBroker` and asserting `Received(1).Announce(...)`. The suite is deliberately skip-free.
 
 Notable infrastructure:
 

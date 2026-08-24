@@ -19,6 +19,8 @@ The host transcodes each song once (FFmpeg → HLS) and serves the stream, so an
 | [[Architecture]] | Layering, runtime data flow, startup, network access policy |
 | [[Projects]] | Every project in the solution and its role |
 | [[Screens and Casting]] | Screen app, IPC protocol, shared timeline, Chromecast |
+| [[Break Music and Ads]] | Playlists, selection and weighting, ad triggers, priority, volume |
+| [[Messaging]] | The in-process message broker services and components talk through |
 | [[Data and Persistence]] | Database schema, text folding, full-text search, JSON cache, migrations |
 | [[Plugins]] | Plugin SDK, manifest format, loading, extension points |
 | [[Development]] | Contributor workflow, conventions, hot reload, SCSS |

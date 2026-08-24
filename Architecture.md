@@ -10,10 +10,14 @@ Domain  ──►  DataAccess
         │         │
         ▼         ▼
           Abstractions
+        │
+        ▼
+       Plugins.Sdk
 ```
 
-- **`KHost.Abstractions`** is the innermost project — it defines every interface and shared model and has no project references. `Domain` and `DataAccess` reference it; the UI projects reference all three.
-- **`KHost.Domain`** owns business logic and stateful services, registered as singletons in DI. Stateful services (queue, venues, playback) raise a `StateChanged` event so Blazor components can call `StateHasChanged()` and re-render.
+- **`KHost.Plugins.Sdk`** is the innermost project — plugin contracts plus the message broker, with no project references of its own, so everything may reference it.
+- **`KHost.Abstractions`** defines every interface and shared model, and references only the SDK. `Domain` and `DataAccess` reference it; the UI projects reference all of them.
+- **`KHost.Domain`** owns business logic and stateful services, registered as singletons in DI. A service with something to report publishes a message on `IMessageBroker`; components subscribe to the messages they care about and call `StateHasChanged()`. See [[Messaging]].
 - **`KHost.DataAccess`** owns EF Core persistence for the song library.
 
 Several Abstractions interfaces are implemented outside Domain by design: `ICastService` (KHost.Cast), `IMediaPlayer` (KHost.Screen2), `IScreenClient`/`IScreenServer` (KHost.IPC.SignalR), `IAnalyticsService` (KHost.Telemetry), the repositories and `IDatabaseInitializer` (KHost.DataAccess), and `IInteractionDispatcher`/`IInteractionHandler<>` (KHost.UserInterface).

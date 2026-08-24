@@ -104,7 +104,7 @@ its own padding.
 
 - Interfaces live in `KHost.Abstractions`, concrete types in their implementation project, registered in that project's `ProjectExtensions` (`AddDomain()` / `AddDataAccess()` / …); UI-only services in `Program.cs`.
 - Domain services are singletons — guard mutable state with `SemaphoreSlim`.
-- Stateful services raise `StateChanged` (`EventHandler`-style delegates, never `event Action`); components subscribe in `OnInitialized`, unsubscribe in `Dispose`, and call `StateHasChanged`.
+- Services announce changes on `IMessageBroker` rather than raising events — there is no `StateChanged` and no `IKHostService`. A service that has something to report takes `IMessageBroker` in its own constructor and calls `Broker.Announce(new ThingChanged())`; components subscribe in `OnInitialized`, hold the subscriptions in a `SubscriptionSet`, and dispose it in `Dispose`. See [[Messaging]].
 - Services that expose configuration use the nested `ServiceOptions` class pattern with `BindConfiguration(ServiceOptions.SectionName)` and `IOptionsMonitor<>` for live reload.
 - Every `Task`/`ValueTask`-returning method ends in `Async` — enforced by reflection in `AsyncNamingConventionTests`.
 - Component logic lives in a code-behind partial (`Foo.razor.cs`), never an inline `@code` block.
