@@ -18,6 +18,8 @@
 | `MediaStream.BaseAddress` | host's live listening address | Base URL embedded in HLS playlist URLs handed to screens and Cast receivers. |
 | `MediaStream.WorkingDirectory` | `%TEMP%/khost-streams` | Where per-session HLS output (`stream.m3u8` + segments) is written. |
 | `MediaStream.SegmentSeconds` | `2` | HLS segment length. |
+| `PluginCatalog.Url` | `https://raw.githubusercontent.com/riddlemd/KHost/master/plugin-catalog.json` | Where the Plugins page reads its list of installable plugins. Blank disables browsing, leaving manual installs only. See [[Plugins]]. |
+| `PluginCatalog.CacheLifetime` | `06:00:00` | How long a fetched catalog is reused before the Available tab checks again. The cached copy is kept and shown when a fetch fails. |
 | `MediaFileParsingService.*` | — | Filename-to-metadata parsing: `Format` (`ArtistFirst`/`TitleFirst`), `Separators`, `PrefixStripPatterns`, `TitleNoisePatterns`, `FeaturingPattern`, `FeaturingHandling`, `FallbackArtistName`. |
 
 Cast discovery is not configured here: it sweeps the whole network, so it is off at startup and enabled from the Screens dialog only while the dialog is open.

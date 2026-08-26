@@ -40,5 +40,7 @@ A setup wizard at `/setup` walks through four steps: choosing whether the consol
 | `./cache/*.json` | Queue and venue state (the queue survives restarts), the last signed-in username, and the [settings overlay](Configuration#the-settings-overlay-cachesettingsjson) written by App Settings. |
 | `./cache/khost.db` | SQLite song library, created on first run. |
 | `./logs/*.log` | Daily-rolling logs; entries older than 7 days are pruned at startup. |
+| `./plugins/<id>/` | Installed plugins, one folder each. See [[Plugins]]. |
+| `./plugins-staging/` | Plugin payloads waiting to be applied on the next start, and pending removals. A sibling of `plugins/`, never a child. |
 
-Paths are relative to the host binary (`src/KHost.UserInterface/bin/Debug/net10.0/` when run from source). Deleting `bin/` deletes the library, users, and queue.
+Paths are relative to the host binary (`src/KHost.UserInterface/bin/Debug/net10.0/` when run from source). Deleting `bin/` deletes the library, users, queue, and installed plugins.

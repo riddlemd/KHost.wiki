@@ -22,7 +22,7 @@ The host transcodes each song once (FFmpeg → HLS) and serves the stream, so an
 | [[Break Music and Ads]] | Playlists, selection and weighting, ad triggers, priority, volume |
 | [[Messaging]] | The in-process message broker services and components talk through |
 | [[Data and Persistence]] | Database schema, text folding, full-text search, JSON cache, migrations |
-| [[Plugins]] | Plugin SDK, manifest format, loading, extension points |
+| [[Plugins]] | Plugin SDK, manifest format, loading, extension points, installing from the catalog |
 | [[Development]] | Contributor workflow, conventions, hot reload, SCSS |
 | [[Testing]] | Test projects, infrastructure, external-tool requirements |
 
@@ -41,7 +41,7 @@ The host transcodes each song once (FFmpeg → HLS) and serves the stream, so an
 - **User accounts and sign-in** — cookie authentication with per-permission gates, named groups, Argon2id password hashing, a Lock action, and an optional single-operator mode with no login at all ([[Users and Permissions]]).
 - **Tip tracking** — per-singer tips with amount, payment method, and notes; stored as whole cents, entered and shown as `$00.00`.
 - **Lyrics lookup** — plain-text lyrics from [LRCLIB.NET](https://lrclib.net).
-- **Plugin system** — drop-in plugins provide media search providers and queue-rotation modes ([[Plugins]]).
+- **Plugin system** — drop-in plugins provide media search providers, queue-rotation modes, and break-music sources, installed by hand or from a published catalog with the download checksum-verified ([[Plugins]]).
 - **Themeable UI** — switchable CSS themes, laid out for 1440px and usable down to about 700px.
 - **An appliance, not a browser** — in its own window a Release build has no page context menu outside text fields, no developer tools, and no reload or back shortcuts ([[Architecture]]).
 - **Observability** — Serilog and OpenTelemetry with OTLP export, custom metrics and trace activities.
