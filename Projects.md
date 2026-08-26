@@ -1,6 +1,6 @@
 # Projects
 
-The solution uses the `.slnx` (XML) format — open `KHost.slnx`; there is no `.sln`. Application projects live under `src/`, test projects under `tests/`.
+The solution uses the `.slnx` (XML) format — open `KHost.slnx`; there is no `.sln`. Application projects live under `src/`, test projects under `tests/`, and developer CLIs under `tools/`.
 
 ## `src/`
 
@@ -23,5 +23,6 @@ The solution uses the `.slnx` (XML) format — open `KHost.slnx`; there is no `.
 
 | Project | Role |
 |---|---|
+| `KHost.CatalogSync` | `tools/` — CLI that adds a plugin's GitHub release to `plugin-catalog.json`. References `Domain` so it enforces the host's own payload rules rather than a copy that can drift. See [[Plugins]]. |
 | `KHost.UnitTests` | xUnit + NSubstitute. Mirrors the `src/` layout; repositories run against real in-memory SQLite. See [[Testing]]. |
 | `KHost.IntegrationTests` | xUnit tests that drive real external tools — ffmpeg transcoding, the Chromecast emulator. Each suite guards its own presence. See [[Testing]]. |
