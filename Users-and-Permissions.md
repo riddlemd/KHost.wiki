@@ -1,50 +1,43 @@
 # Users and Permissions
 
-The host console is protected by cookie authentication. Operators sign in with a local user account; what they can see and do is gated by per-permission authorization policies.
+KHost has **no sign-in and no permission system**. Host login, the admin wizard step, the Lock menu item, every authorization gate and the per-group permission matrix were removed (the `RemoveLogin` migration drops `Users.PasswordHash` and `UserGroups.IsAdmin` / `Permissions`). What remains is people and groups: *who sings*, *who is hosting*, and tags the queue's rotation can read.
 
-## Signing in
+## Why there is no login
 
-- The login page lives at `/login`. It posts a native HTML form to `POST /auth/login` — a cookie can only be issued on an HTTP response, not over the Blazor circuit.
-- The cookie (`khost.auth`) lasts 12 hours with sliding expiration.
-- Usernames are case-insensitive (`Admin` = `admin`); passwords are case-sensitive and hashed with Argon2id. The uniqueness index on `Users.Name` uses SQLite's `NOCASE` collation, and lookups compare with `OrdinalIgnoreCase` on the .NET side because the bundled SQLite only case-folds ASCII.
-- The last signed-in username is remembered (`cache/last-login.json`) and prefilled on the login page — like an OS lock screen, it shows who was last at the controls, and focus lands in the password field.
+Sign-in was off by default and was only ever checked in the console's UI, never in the domain layer. The console is already limited to the machine it runs on:
 
-## Lock
+- Kestrel listens on every interface (`Urls`), so screens and network displays can reach the stream, but a request from any other address is answered `404` unless its path starts with `/media` or `/ipc/screen`. The console, its assets and its error pages are never reachable off the machine.
+- A request is treated as local only when its remote address is loopback **and** its `Host` header is `localhost`, `127.0.0.1` or `::1` (a DNS-rebinding guard). The native window talks to the host in-process.
+- Each screen is registered with its own key and a signed connection; only one screen registers at a time.
 
-**Lock** in the settings menu posts to `/auth/logout`: it signs the session out and returns to the login page with the username prefilled. Nothing else is touched — the singer queue, playback, and screens keep running. Lock is hidden when the login requirement is off.
+See [[Architecture]] for the network policy. Whoever can sit at the machine can use the console, and whoever can read the data folder owns the library; there is nothing to recover. Upgrading from a version with sign-in: `Auth:RequireLogin` is no longer read, `--reset-password` no longer exists, and existing users and groups are kept.
 
-## Permissions
+## Users
 
-Permissions are the `KHostPermission` enum ([`src/KHost.Abstractions/Models/KHostPermission.cs`](https://github.com/riddlemd/KHost/blob/master/src/KHost.Abstractions/Models/KHostPermission.cs)); enum values are pinned explicitly because they persist as numbers in the `UserGroups` JSON. Users get permissions through group membership; a user in the **Admin** group passes every gate.
+A **user** is a person known to KHost, usually a singer (`KHostUser`): a name, free-text notes (not shown to the room), the groups they belong to, their tips, and the identities outside providers know them by, so a returning guest is matched instead of added again. Manage them in **Users Manager** in the settings menu; the singer queue's name field suggests existing people as you type, grouped by the venue each last sang at. A name is unique on its folded form, so one differing only in case is taken.
 
-At startup one authorization policy is registered per enum value — admins pass all of them — so a page gates itself with `[Authorize(Policy = nameof(KHostPermission.X))]` and no gate needs its own logic. The claims come from `KHostClaimsFactory`: an `Admin` role claim plus one `khost:permission` claim per permission. The settings menu only lists the pages the signed-in user can open; App Settings is admin-only.
+## Groups
 
-A group can also be marked **Not A Singer**, which keeps its members out of the singer queue's
-suggestions — a login account is a user like any other, and would otherwise be offered alongside
-the people waiting to sing. The flag is on the group rather than the user, so an account is left
-out by virtue of what it belongs to. The seeded **Admin** group has it set.
+A **group** is a named set of users: name, description, members, and a **Not A Singer** flag that keeps its members out of the singer queue's suggestions. Groups are edited in **User Groups Manager**. Rotation modes can read membership; a VIP rotation favours the members of a group.
 
-Group membership and permissions are edited in the **User Groups Manager**; users, including their passwords, in the **Users Manager** (a blank password field leaves the password unchanged).
+Three groups are built in and found by id, never by name:
 
-## The login requirement
+| Group | Id | Purpose |
+|---|---|---|
+| Admins | `00000000-0000-0000-0000-000000000001` | Staff left out of the singer queue (it has Not A Singer set). Carries no permissions any more; it is only a tag. |
+| Regulars | `00000000-0000-0000-0000-000000000002` | Frequent singers; the Regular toggle on the selected singer's panel adds or removes a user. |
+| Hosts | `00000000-0000-0000-0000-000000000003` | Users who can be picked as tonight's host (below). Members still sing. |
 
-`Auth:RequireLogin` (default `true`) controls whether the console asks for credentials at all:
+Hosts may rename the built-in groups; only deleting them is refused.
 
-- Chosen on the **Security** step of the first-run wizard (the admin-credentials step is skipped when it is off).
-- Toggled later on the **App Settings** page, which writes the [settings overlay](Configuration#the-settings-overlay-cachesettingsjson). The value is read per request, so a change applies on the next page load, not the next launch.
-- When off, every request runs as a synthetic console principal with the Admin role — single-operator mode. The permission gates stay wired and all pass; there is no second code path through the UI.
-- Turning it **on** is refused while no admin-group user has a password, because that would lock every operator out. Set a password on an admin first.
+## Hosts
 
-`LanAccessPolicy` is unchanged by all of this: off-box requests still only reach `/media` and `/ipc/screen` regardless of authentication (see [[Architecture]]).
+A **host** is a member of the Hosts group. Pick one in the settings menu's Quick Settings (**Host**, beside **Venue**). The pick needs no password, is remembered between launches, and falls back to *no host* if that person leaves the group or is deleted.
 
-## Password recovery
+A host keeps their own versions of venue settings. They apply at every venue, on top of the venue's own, and a change made with a host picked is theirs unless you save it to the venue. The rules, and which settings can be overridden, are in [[Configuration]] under *Hosts override venue settings*.
 
-Accounts are local, so recovery is a command-line flag rather than email:
+## Related
 
-```bash
-dotnet run --project src/KHost.UserInterface -- --reset-password <username>
-```
-
-It generates a new 12-character password from an ambiguity-free alphabet (no `0`/`O`/`1`/`l`/`I`), stores its hash, prints the password to the console, and exits. Run it while the host is stopped — the single-instance guard reports an already-running host instead of resetting.
-
-Physical access to launch the process with a flag already implies ownership of the database file, so the flag grants nothing that access did not — it only makes recovery not require hand-crafting an Argon2 hash into SQLite.
+- [[Configuration]] — App Settings, Edit Venue and host overrides.
+- [[Data and Persistence]] — where users and groups are stored.
+- [[Plugins]] — a plugin that needs credentials of its own keeps them through the plugin context's secret store, with the host's password hasher available to hash what it must keep.

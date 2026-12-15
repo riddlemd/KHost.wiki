@@ -4,6 +4,7 @@
 - [[Getting Started]]
 - [[Configuration]]
 - [[Users and Permissions]]
+- [[Updates and Releases]]
 
 **Architecture**
 

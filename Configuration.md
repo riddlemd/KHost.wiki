@@ -1,73 +1,148 @@
 # Configuration
 
-`src/KHost.UserInterface/appsettings.json` is the host's configuration file. Environment-specific overrides live in `appsettings.Development.json`, and machine-level changes made from the UI land in the [settings overlay](#the-settings-overlay-cachesettingsjson). Options-pattern sections bind whether or not they appear in the file; absent keys use the defaults below.
+KHost reads configuration from several places, later ones winning:
 
-## Host settings
+1. `appsettings.json` beside the host binary (source: [`src/KHost.UserInterface/appsettings.json`](https://github.com/riddlemd/KHost/blob/main/src/KHost.UserInterface/appsettings.json)) — the deployment defaults. `appsettings.Development.json` only sets log levels.
+2. Environment variables and command-line arguments, the standard ASP.NET Core way (`Logging__LogLevel__Default=Debug`, or `--Logging:LogLevel:Default=Debug`).
+3. The [settings overlay](#the-settings-overlay-cachesettingsjson) in the data folder, which App Settings writes. It is added after the other sources, so it wins over them.
 
-| Section / key | Default | Purpose |
+Options-pattern sections bind whether or not they appear in `appsettings.json`; a key that is absent takes the default in the tables below. Most things a host changes in practice are **App Settings** (machine-wide) or **Edit Venue** (per venue), not files.
+
+## What `appsettings.json` holds
+
+| Section / key | Value shipped | Purpose |
 |---|---|---|
-| `Logging` | — | Standard `Microsoft.Extensions.Logging` levels. Serilog is layered on top in `Program.cs`. |
+| `Logging:LogLevel` | `Default` Information, `Microsoft.AspNetCore` Warning | Standard `Microsoft.Extensions.Logging` levels; `Default` sets the host's own level (Serilog writes the files). A screen the host launches inherits it; `LocalScreen:LogLevel` sets the screen's on its own. |
 | `AllowedHosts` | `*` | ASP.NET Core host filter. |
-| `Auth.RequireLogin` | `true` | Whether the console asks for credentials. When off, every session runs as the console admin — see [[Users and Permissions]]. |
-| `Urls` | `http://0.0.0.0:5251` | Where Kestrel listens (semicolon-separated). Binds every interface so Cast receivers and off-machine screens can reach the stream; only `/media` and `/ipc/screen` are answered off-box (see [[Architecture]]). |
-| `FFmpegPath` | `null` | Path to the FFmpeg binary directory when it is not on `PATH`. |
-| `Playback.StopFadeDuration` | 5 s | Audio fade applied on stop. |
-| `Playback.SyncStartLead` | 400 ms | How far in the future the shared-timeline start is scheduled, so every screen starts on the same instant. |
-| `LocalScreen.ExePath` | `KHost.Screen2` next to the host binary | Override for the screen executable path. |
-| `LocalScreen.ServerUri` | host's live listening address | SignalR hub URI passed to launched screen processes. The host injects the address it is actually bound on; set only to force a specific URI. |
-| `MediaStream.BaseAddress` | host's live listening address | Base URL embedded in HLS playlist URLs handed to screens and Cast receivers. |
-| `MediaStream.WorkingDirectory` | `%TEMP%/khost-streams` | Where per-session HLS output (`stream.m3u8` + segments) is written. |
-| `MediaStream.SegmentSeconds` | `2` | HLS segment length. |
-| `PluginCatalog.Url` | `https://raw.githubusercontent.com/riddlemd/KHost/master/plugin-catalog.json` | Where the Plugins page reads its list of installable plugins. Blank disables browsing, leaving manual installs only. See [[Plugins]]. |
-| `PluginCatalog.CacheLifetime` | `06:00:00` | How long a fetched catalog is reused before the Available tab checks again. The cached copy is kept and shown when a fetch fails. |
-| `MediaFileParsingService.*` | — | Filename-to-metadata parsing: `Format` (`ArtistFirst`/`TitleFirst`), `Separators`, `PrefixStripPatterns`, `TitleNoisePatterns`, `FeaturingPattern`, `FeaturingHandling`, `FallbackArtistName`. |
+| `Urls` | `http://*:5251` | Where Kestrel listens. It binds every interface so a screen or a network display can reach the stream, but only `/media` and `/ipc/screen` are answered off the machine; everything else, including the console, is refused for any other address ([[Architecture]]). |
+| `FFmpegPath` | `null` | Folder holding `ffmpeg` and `ffprobe`. Blank falls through to the data folder's `bin/`, then `PATH`. Also set from App Settings → FFmpeg. |
+| `Plugins:MediaDirectory` | `null` | Folder plugins download songs into. Blank means a `karaoke` folder in the user's home folder. Also App Settings → Media. |
+| `Updates:FeedUrl` | `https://github.com/riddlemd/KHost/releases/latest/download` | The feed an installed copy checks at startup; empty turns update checks off. See [[Updates and Releases]]. |
+| `PluginCatalog:Url` | `https://raw.githubusercontent.com/riddlemd/KHost.Releases/main/plugins.json` | The catalog the Plugins page's Available tab reads. Blank disables browsing, leaving manual installs. See [[Plugins]]. |
+| `PluginCatalog:CacheLifetime` | `06:00:00` | How long a fetched catalog is reused; the cached copy is kept and shown when a fetch fails. |
+| `MediaFileParsingService` | see file | Filename-to-metadata parsing for imports: `Format` (`ArtistFirst` or `TitleFirst`), `Separators`, `PrefixStripPatterns`, `TitleNoisePatterns`, `FeaturingPattern`, `FeaturingHandling` (`Ignore`, `AppendToArtist`, `MoveToNotes`, `StripFromTitle`; the shipped file sets `MoveToNotes`, the built-in default is `AppendToArtist`), `FallbackArtistName` (`Unknown Artist`). |
 
-Cast discovery is not configured here: it sweeps the whole network, so it is off at startup and enabled from the Screens dialog only while the dialog is open.
+### Keys that are bound but not in the file
+
+| Key | Default | Purpose |
+|---|---|---|
+| `Playback:PitchSettleDelay` | 600 ms | Collapses a burst of key, tempo, mix or lyric-setting changes into one stream rebuild. |
+| `Playback:LeadInGraceSeconds`, `DynamicLeadIns`, `DynamicLeadInPauseSeconds` | 0, off, 3 | Lead-ins before a song's first words; written by App Settings → Lyrics. |
+| `Playback:StreamRetireGrace`, `DisplayStartTimeout`, `RenderTimeout` | 8 s, 15 s, 1 min | How long a replaced encode lingers; how long the playhead waits for a display to say it is playing; the longest a song may take to be made ready. |
+| `MediaStream:BaseAddress` | the host's live address | Base URL in the stream URLs handed to displays. Overwritten at startup with the address the host is actually bound on. |
+| `MediaStream:WorkingDirectory` | `<temp>/khost-streams` | Scratch for per-song HLS output. |
+| `MediaStream:SegmentSeconds` | `2` | HLS segment length; App Settings offers 1–10. |
+| `MediaStream:GraphicsScaleHeight` | `0` (off, native size) | Frame height a CD+G is scaled into: 0, 720, 1080 or 2160 (App Settings → CD+G scaling). |
+| `MediaStream:Encoder` | `Auto` | `Auto`, `Hardware` or `Software` video encoder (App Settings → Video encoder). |
+| `Ads:DefaultDuration` | `00:00:10` | How long a still ad with no voiceover runs when neither its entry nor its media says. App Settings offers 5–30 s. |
+| `BreakMusic:Provider` | none | The break music source every venue plays from (App Settings → Break music → Plays from). |
+| `Beta:MixerHelp`, `Beta:ShortMode` | off | Features still being tried out (App Settings → Beta). |
+| `LocalScreen:ExePath` | resolved per OS | The screen executable. Blank resolves beside the host: `KHost.Screen.exe` on a Windows publish (else `KHost.LocalScreen.exe`), `KHost.LocalScreen.app/Contents/MacOS/KHost.LocalScreen` inside the bundle on macOS, `KHost.LocalScreen` elsewhere. |
+| `LocalScreen:ServerUri` | the host's live address | SignalR hub the launched screen connects to. Overwritten at startup with the live address. |
+| `LocalScreen:LogLevel` | the host's level | The launched screen's minimum log level. |
+| `ScreenServer:MaxConcurrentConnections` | `20` | Caps hub connections that have not registered yet; a connection from this machine is admitted past it. |
+| `LrcLibClient:BaseAddress`, `UserAgent` | `https://lrclib.net/`, blank | The lyrics lookup service. |
+| `Secrets:Store` | blank | `Keychain` puts macOS back on the keychain; by default macOS keeps secrets in owner-only files (a keychain item is lost on every update of an unsigned build). Windows uses Credential Manager, Linux the Secret Service. |
+| `PluginSettings:<plugin id>` | manifest defaults | Each plugin's own settings, written from the Plugins page. |
+
+Two environment variables sit outside configuration: `KHOST_DATA_ROOT` moves the data folder ([[Getting Started]]), and OpenTelemetry exports only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
 
 ## The settings overlay (`cache/settings.json`)
 
-The **App Settings** page (admin-only) edits a handful of machine-level settings from the UI. It does not rewrite `appsettings.json` — that stays a read-only deployment default — but writes a config-shaped overlay to `cache/settings.json`, registered as the last configuration source with reload-on-change:
+**App Settings** (settings menu → App Settings) never rewrites `appsettings.json`. It writes a config-shaped overlay, `cache/settings.json` in the data folder, registered as the last configuration source with reload-on-change, so most values apply the next time they are read. The overlay also keeps keys put there by hand (a log level, `Secrets:Store`). Settings are in five areas, each with panels, and a search box in the page header:
 
-- **Applied live** (on the next read of the value): `Auth:RequireLogin`, `Playback:StopFadeDuration`, `Playback:SyncStartLead`, `MediaStream:SegmentSeconds`.
-- **Needs a restart**: `FFmpegPath` — the page flags this after saving.
-
-Turning the login requirement on is refused while no admin-group user has a password; see [[Users and Permissions]].
-
-## Per-venue settings
-
-These are stored on the venue (`Venue.Settings`, a JSON column) and edited in the venue editor, not in `appsettings.json`:
-
-| Setting | Default | Purpose |
+| Area → panel | Overlay keys | Applies |
 |---|---|---|
-| `DefaultVolume` | `100` | Playback volume (0–100) sent to the audible screen. Applies immediately when the venue is selected or its settings change. |
-| `OnScreenDisconnect` | `ResumeOnReconnect` | What playback does when the last screen disconnects. |
-| `ShowEstimatedWaitTime` | `true` | Show estimated wait per queued singer. |
-| `TippingEnabled` | `true` | Enable tip recording. |
-| `WarnOnDuplicateSong` | `false` | Prompt when a song was already sung recently. |
-| `DuplicateSongWindowHours` | `4` | Window for the duplicate-song warning. |
-| `PromptBeforeRemovingSinger` | `true` | Confirmation prompt when removing a singer. |
-| `PromptBeforeRemovingPerformance` | `true` | Confirmation prompt when removing a queued performance. |
-| `ClearQueueOnClose` | `true` | Clear the queue on any graceful shutdown — closing the window, Ctrl+C, `SIGTERM`. A force kill leaves the queue in place. |
-| `QueueRotation` | FIFO | Queue-rotation strategy and its parameters (see [[Plugins]] for the built-in modes). |
+| Console → Interface | `Interface:CloseDialogsOnOutsideClick`, `PromptBeforeRemovingSinger`, `PromptBeforeRemovingPerformance` (both default on) | on save |
+| Console → Lyrics | `Playback:LeadInGraceSeconds`, `DynamicLeadIns`, `DynamicLeadInPauseSeconds`; `Console:ShowLyricsOffsetControl` | next song / on save |
+| Console → Pagination | `Pagination:Media`, `Users`, `UserGroups`, `Tips`, `Venues` (25 each, 1–500), `PerformanceHistory` (10) | next list load |
+| Screen & playback → Screens | `LocalScreen:LaunchOnStartup` — open a screen when KHost starts | next start |
+| Screen & playback → Video | `MediaStream:Encoder`, `GraphicsScaleHeight`, `SegmentSeconds` | next song / on save |
+| Screen & playback → Break music, Ads | `BreakMusic:Provider`, `Ads:DefaultDuration` | on save |
+| New venues | `Venues:NewVenueBackgrounds` (Basic or Advanced), `NewVenuePlaceholderImageId`, `NewVenuePlaceholderImageScaling` — what a venue starts with when added | for venues added afterwards |
+| Media & system → Media | `Plugins:MediaDirectory` | on save, next download |
+| Media & system → FFmpeg | `FFmpegPath`; status and an Install FFmpeg button (Windows x64, macOS) | on save; the status is re-checked |
+| Media & system → Updates | `Updates:Automatic` (default on), `Updates:Channel` (`Stable` default, or `Test`), a Check for updates button | next start / next check |
+| Beta | `Beta:MixerHelp`, `Beta:ShortMode` | on save |
+
+`LaunchOnStartup` and `Updates:Automatic` are read once at launch, so saving them shows a "Changes take effect after restarting KHost" notice. Switching the channel from Test back to Stable also writes `Updates:DowngradeToStable`, a request to the next update check ([[Updates and Releases]]).
+
+A refused save writes nothing; the page puts back only the one setting that was refused and keeps everything else as typed.
+
+## Per-venue settings (Edit Venue)
+
+Per-venue settings live on the venue (`Venue.Settings`, a JSON column), not in configuration. **Edit Venue** has areas down the left, one shown at a time, each holding sections:
+
+| Area | Sections |
+|---|---|
+| Venue | **night ends at**, notes (the name and enabled flag are in the dialog's header and the Venues Manager) |
+| Screen | Theme, Colors, Layout, Backgrounds, Marquee, Lyric progress, QR codes, "Up next" card |
+| Songs & music | Playback, Lyrics, Break music, Ads |
+| Queue & singers | Rotation, Limits, Duplicate songs, Showing the queue, Closing, Singers & guests |
+| Hosting dashboard | the shortcuts shown on the console |
+
+Many settings moved here from App Settings in 2.5.0 (night ends at, lyrics offset, removal prompts and others); a value an older copy kept in App Settings is carried over once, at startup. Selected settings and their defaults:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `NightEndsAt` | 4:00 am | The time of day one show night ends and the next begins. "Tonight" for tips, songs sung tonight and the first-time boost counts from here, never from midnight. |
+| `StopFadeSeconds` | 5 s | How long a stop fades the song out (Stop, stop after the last lyric, the singer-break crossfade). Zero stops at once. |
+| `OutroStopSeconds` | off | Stop the song this many seconds (up to 10) after its last sung word. Songs without timed words are never cut short. |
+| `DefaultBackingVolume` | full | Where the backing voices start on a multi-track song nobody has mixed at this venue (0–100). |
+| `LyricsOffsetMilliseconds` | 0 | Moves the words against the music, up to ±2 s; positive shows them later. |
+| `ColorBlindFriendlyLyrics` | off | Moves apart timed-lyric colors a color-blind viewer would confuse. |
+| `BreakMusicFadeSeconds` | 1.5 s | Fade for break music going down and coming back. |
+| `BreakMusicDuringSong` | same track | What a singer's song does to break music: stop and carry on with the same track, stop and play a new one, or keep it playing silent. |
+| `CrossfadeIntoBreakMusic` | off | Bring break music in under a singer's song as it fades out. |
+| `ShowEstimatedWaitTime` | on | Show each singer's estimated wait. `EstimatedWaitRounding` and `EstimatedWaitGapSeconds` (changeover per singer ahead) shape it. |
+| `TippingEnabled` | on | Offer tipping at this venue. |
+| `WarnOnDuplicateSong` | off | Ask before queueing a song someone has queued or sung within `DuplicateSongWindowHours` (4). |
+| `RefuseSongQueuedForAnotherSinger` | off | Refuse a song another singer already has queued. |
+| `RemoteSongLimit` | 0 (no limit) | Songs a singer may have queued for a remote sign-up to be taken. |
+| `RemoveIdleSingersAfterMinutes` | 0 (off) | Take a singer out of the queue after this long with no songs queued. |
+| `ClearQueueOnClose` | on | Empty the queue when the venue's show is closed. `ClearQueuedSongsOnClose` and `RemoveUnsungSingersOnClose` (off) refine it. |
+| `QueueRotation` | FIFO, drop to end | The rotation mode and its parameters; plugins add modes. |
+| `AllowAliases` | off | Show a queued alias. |
+| `AdPoolId`, `BreakMusicPoolId`, `VisualisationPlaylistId` | none | The ad playlist, break music pool and visualisation playlist the venue uses. |
+| `QrCodeSource` | none | Which plugin's QR code the screen draws. |
+| `ScreenLayout`, `Marquee*`, theme and lyric colors | unset | How the screen looks; unset colors fall back to the screen's own. |
+
+"Ask before removing a singer / a queued song" and the screen-launch settings are App Settings, one answer for every venue; the `PromptBeforeRemoving*` fields remain on the venue only for old data.
+
+### Hosts override venue settings
+
+A **host** is a user in the built-in **Hosts** group ([[Users and Permissions]]). Pick one in the settings menu's Quick Settings (**Host**, beside **Venue**); the pick needs no password and is remembered between launches. A host who left the group, or was deleted, falls back to no host.
+
+A host's overrides are a sparse set of venue settings that apply at **every** venue: anything the host has not overridden still comes from the venue. One rule says where a change goes: **with a host picked, a change is theirs, unless Edit Venue's "Save to <venue>" is pressed.**
+
+- With a host picked, Edit Venue shows tonight's values (venue with the host's on top) and a split Save: **Save for <host>** stores the changed and kept rows as the host's; **Save to <venue>** stores the changed rows on the venue and drops the host's value from each. Name, enabled and notes only ever go to the venue.
+- Rows the host overrides carry a marker, and areas show how many of the host's own settings they hold.
+- The shortcuts on the console (stop after the last lyric, the break music bar's choices, the color-blind toggle) save the same way: to the picked host from the first click, else to the venue.
+- A grouped setting, such as the screen layout or the rotation, overrides as a whole.
+- With no host picked, everything edits the venue.
 
 ## Command-line flags
 
-**Host (`KHost.UserInterface`):**
+**Host (`KHost.UserInterface`)** — any configuration key can also be given as `--Section:Key=value`.
 
 | Flag | Effect |
 |---|---|
-| `--headless` | No native Photino window; the console is served to a browser. |
-| `--start-page <route>` | One-time redirect to the given route on first load. |
-| `--reset-password <username>` | Resets the user's password to a generated one, prints it, and exits. Run while the host is stopped ([[Users and Permissions]]). |
+| `--headless` | No native window: the console is served to a browser at `http://localhost:5251`. A headless host never checks for updates, and its settings menu has an Exit item the window does not. |
+| `--start-page <route>` | Open that route on first load instead of the console, e.g. `--start-page /settings/app-settings`. A new install still goes to `/setup`. |
 
-**Screen (`KHost.Screen2`):**
+Velopack's installer and updater start `KHost.exe` with hook arguments and expect it to exit; the host handles them before anything else. There is no password-reset flag: KHost has no accounts to recover.
+
+**Screen (`KHost.LocalScreen`)** — normally launched by the host, which passes all four.
 
 | Flag | Default | Effect |
 |---|---|---|
-| `--server-uri` | `http://localhost:5000/ipc/screen` | SignalR hub to connect to. Screens launched from the Screens dialog get the host's live address injected. |
-| `--screen-id` | machine name | Identity reported to the host; also names the screen's log files. |
-| `--log-level` | `Information` | `debug` additionally logs the state the page reports each tick (position, expected position, readyState). |
+| `--server-uri` | `http://localhost:5000/ipc/screen` | The host's SignalR hub. The host passes its live address. |
+| `--screen-id` | the machine name | Identity reported to the host; also names the screen's log files and its remembered window placement. The host names screens `Screen 1`, and so on. |
+| `--key-file` | none | File holding the key the host wrote for this screen; the screen signs its messages with it, so a hand-started screen needs the key file the host created. |
+| `--log-level` | `Information` | A `Microsoft.Extensions.Logging` level name. |
+
+The host accepts one screen at a time; a second is refused.
 
 ## Runtime files
 
-See [[Getting Started]] for the on-disk layout (`cache/`, `logs/`, the SQLite file).
+See [[Getting Started]] for the data folder layout (`cache/`, `logs/`, `plugins/`, `bin/` and the SQLite file).

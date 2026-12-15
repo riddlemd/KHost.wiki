@@ -1,69 +1,71 @@
 # KHost
 
-Open-source karaoke hosting software built on **.NET 10**. KHost pairs a Blazor Server host console for managing singers, songs, and playback with a lightweight desktop screen app that renders karaoke video and audio to a second display — or to a Chromecast. Runs on Windows, Linux, and macOS.
+Open-source karaoke hosting software built on **.NET 10**. KHost pairs a host console for running the night (singers, songs, playback) with a local screen app that shows the song to the room. Installers are published for Windows (x64) and macOS (Apple silicon); Linux runs from source.
 
-KHost is a two-part application:
+KHost is two programs:
 
-1. **The host console** (`KHost.UserInterface`) — a Blazor Server web app used by the host (KJ) to queue up singers, search the song library, edit performer and venue info, and control playback in real time.
-2. **The screen app** (`KHost.Screen2`) — a Photino desktop application that renders the karaoke output. It plays an HLS stream the host transcodes, so it decodes nothing itself.
+1. **The host** (`KHost.UserInterface`) — the console the host (KJ) works in: queue up singers, search the library, edit singers and venues, and control playback in real time. The console is Blazor, rendered in its own native window on **Riftway**, a .NET desktop shell on Chromium (CEF), through Riftway.Blazor. With `--headless` there is no window and the same console is served to a browser at `http://localhost:5251`. The host also runs Kestrel, which serves the stream, media and the screen's connection.
+2. **The screen** (`KHost.LocalScreen`) — a Riftway window in its own process that shows the karaoke output. It plays what the host sends and draws the words, marquee, QR codes and the rest of the screen layout itself.
 
-The host transcodes each song once (FFmpeg → HLS) and serves the stream, so any number of screens — and a Chromecast receiver — play the same song on a shared timeline.
+When a song starts, a renderer answers what the connected display gets: stems the display mixes itself, a stream the host encodes with FFmpeg into HLS at play time (one FFmpeg per song, nothing pre-rendered), or both. **One display is connected at a time**: the local screen, or a device a plugin supplies, such as a Chromecast through the Chromecast plugin. The connected display reports the song's position, and the host trusts only that report.
 
 ## Documentation
 
 | Page | Contents |
 |---|---|
-| [[Getting Started]] | Prerequisites, running from source, first-run wizard, runtime files |
-| [[Configuration]] | `appsettings.json` reference, settings overlay, per-venue settings, command-line flags |
-| [[Users and Permissions]] | Sign-in, permission gates, the login requirement, password recovery |
+| [[Getting Started]] | Installing a release, running from source, the first-run wizard, where data lives |
+| [[Configuration]] | `appsettings.json` keys, the settings overlay, App Settings, Edit Venue and host overrides, command-line flags |
+| [[Users and Permissions]] | Users, groups and hosts; why there is no sign-in |
+| [[Updates and Releases]] | Velopack updates, the Stable and Test channels, downgrading, the release process |
 | [[Architecture]] | Layering, runtime data flow, startup, network access policy |
 | [[Projects]] | Every project in the solution and its role |
-| [[Screens and Casting]] | Screen app, IPC protocol, shared timeline, Chromecast |
-| [[Break Music and Ads]] | Playlists, selection and weighting, ad triggers, priority, volume |
+| [[Screens and Casting]] | The screen app, display providers, IPC, casting |
+| [[Break Music and Ads]] | Playlists, selection, ad triggers, volume |
 | [[Messaging]] | The in-process message broker services and components talk through |
 | [[Data and Persistence]] | Database schema, text folding, full-text search, JSON cache, migrations |
-| [[Plugins]] | Plugin SDK, manifest format, loading, extension points, installing from the catalog |
+| [[Plugins]] | Plugin contracts, manifest format, loading, extension points, the plugin catalog |
 | [[Development]] | Contributor workflow, conventions, hot reload, SCSS |
 | [[Testing]] | Test projects, infrastructure, external-tool requirements |
 
 ## Features
 
-- **Singer queue management** — add, remove, and reorder singers; configurable queue-rotation strategies per venue. The name field suggests singers from the roster as it is typed, grouped by the venue each last sang at, this venue first.
-- **Song / media search** — SQLite FTS5 (trigram) search over the local library, forgiving about how a name is spelled: `bjork` finds Björk and `kesha` finds Ke$ha, because stored text and query are folded the same way. A plain search reads the local library only; plugin providers are searched when asked for, individually or all at once.
-- **Now-playing panel** — play, pause, stop (with fade), seek, and track position.
-- **Second-screen output over HLS** — one transcode shared by every consumer.
-- **Multiple screens, one timeline** — playback is anchored to a scheduled start; screens correct their playhead by seeking, never by rate-shifting, so nothing is pitch-bent to catch up.
-- **Screen roles** — per-screen audio/video enable, one *primary* screen acts as the reference clock; the Screens dialog shows live drift per screen.
-- **Chromecast output** — receivers discovered on demand and driven over CASTV2 (Google Default Media Receiver). One receiver at a time; a receiver is deliberately not a screen and never holds the timeline.
-- **Screens survive a lost host** — a screen that loses the host pauses and says so.
-- **Library managers** — Settings pages for media, singers, groups, venues, tips, and plugins, with a bulk media editor.
-- **First-run setup wizard** at `/setup` — security choice, admin user, first venue, initial media import.
-- **User accounts and sign-in** — cookie authentication with per-permission gates, named groups, Argon2id password hashing, a Lock action, and an optional single-operator mode with no login at all ([[Users and Permissions]]).
-- **Tip tracking** — per-singer tips with amount, payment method, and notes; stored as whole cents, entered and shown as `$00.00`.
-- **Lyrics lookup** — plain-text lyrics from [LRCLIB.NET](https://lrclib.net).
-- **Plugin system** — drop-in plugins provide media search providers, queue-rotation modes, and break-music sources, installed by hand or from a published catalog with the download checksum-verified ([[Plugins]]).
-- **Themeable UI** — switchable CSS themes, laid out for 1440px and usable down to about 700px.
+- **Singer queue and rotation** — add, remove and reorder singers; each venue chooses its rotation mode (FIFO with drop-to-end by default; plugins add more). Each singer's wait is estimated, with optional rounding and a changeover gap per singer ahead. A toggle closes or reopens remote sign-ups mid-show.
+- **Song search** — SQLite FTS5 (trigram) search over the local library, forgiving about spelling: `bjork` finds Björk and `kesha` finds Ke$ha, because stored text and query are folded the same way. A plain search reads the local library only; plugin media providers are searched when asked for.
+- **Now Playing** — play, pause, stop (with a fade) and seek; per-song key (±6 semitones), tempo (±50%) and, where a song has stems, the level of each voice.
+- **Venues, and hosts who override them** — each venue keeps its own rules and the look of its screen. Several people can host; a host keeps their own versions of venue settings, which apply at every venue ([[Configuration]]).
+- **The screen** — laid out per venue in Edit Venue → Screen: marquee, QR codes, song and singer badges, a lyric progress bar and the "Up next" card around the words, with a live preview. The local screen can play a library video or a visualisation under the words.
+- **Lyrics** — a provider's timed lyrics are drawn on the screen, or burned into the video for a display that cannot draw them. Plain-text lyrics come from [LRCLIB.NET](https://lrclib.net).
+- **Break music and ads** — between singers KHost fills the room from break music; a venue can choose an ad playlist that plays in the gap after a performance, never over one ([[Break Music and Ads]]).
+- **Sound Board** — pads of short sounds to play over the room from the console, with a volume per pad. Plugins can ship sound packs.
+- **Tips and history** — tips are recorded, in whole cents, against the singer and the venue they were taken at; performance history shows each singer's songs with tonight's and all-time totals. "Tonight" ends at a per-venue time (4:00 am unless the venue sets one), not at midnight.
+- **Plugins** — media providers, break music providers, queue-rotation modes, display providers (casting), media formats, QR codes, themes and sound packs. Install them from the catalog in the `riddlemd/KHost.Releases` repository or by hand ([[Plugins]]).
+- **Updates** — an installed copy updates itself through Velopack, on a Stable or Test channel ([[Updates and Releases]]).
+- **Settings search** — App Settings and Edit Venue each have a search box. The setup wizard can download FFmpeg for you on Windows x64 and macOS.
+- **Themes** — switchable console themes, custom themes you edit yourself, and themes that plugins ship; laid out for 1440px and usable down to about 700px.
 - **An appliance, not a browser** — in its own window a Release build has no page context menu outside text fields, no developer tools, and no reload or back shortcuts ([[Architecture]]).
-- **Observability** — Serilog and OpenTelemetry with OTLP export, custom metrics and trace activities.
+- **Observability** — Serilog logs to files in the data folder; OpenTelemetry exports (OTLP) only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
+
+There is no sign-in: the console answers only on the machine it runs on ([[Users and Permissions]]).
 
 ## Tech stack
 
 | Layer | Technology |
 |---|---|
-| Runtime | .NET 10 |
-| Host console | ASP.NET Core / Blazor Server |
-| Screen app | Photino.NET (platform web view) |
+| Runtime | .NET 10 (SDK pinned in [`global.json`](https://github.com/riddlemd/KHost/blob/main/global.json)) |
+| Desktop shell | Riftway (Chromium Embedded Framework) — the console window through Riftway.Blazor, and the screen window |
+| Host server | ASP.NET Core / Kestrel (stream, media, the screen's connection) |
 | Host ⇄ screen IPC | SignalR |
-| Transcoding | FFmpeg (one process per song, served as HLS) |
-| Chromecast | [Sharpcaster](https://github.com/Tapanila/SharpCaster) (CASTV2) |
+| Encoding | FFmpeg and FFprobe, one process per song, served as HLS. Never shipped with KHost: found on `PATH`, in a configured folder, or installed from a pinned third-party build |
+| Burned-in lyrics | SkiaSharp and HarfBuzz paint the words into the encode |
 | Database | SQLite via Entity Framework Core 10 |
-| Media metadata | TagLibSharp |
-| Password hashing | Argon2id (`Konscious.Security.Cryptography.Argon2`) |
+| Installs and updates | [Velopack](https://velopack.io) |
+| Plugin contracts | `KHost.Abstractions` and `KHost.Common` (MIT, NuGet packages; `ContractsVersion` 1.5.0) |
+| Secrets | `KHost.Secrets`: Credential Manager on Windows, the Secret Service on Linux, owner-only files on macOS |
 | Observability | Serilog, OpenTelemetry (OTLP) |
-| Styling | Sass (SCSS), BEM naming, Bootstrap Icons |
+| Styling | Sass (SCSS), BEM naming with a `kh-` prefix, Bootstrap Icons |
 
-Exact package versions live in [`Directory.Packages.props`](https://github.com/riddlemd/KHost/blob/master/Directory.Packages.props).
+Exact package versions live in [`Directory.Packages.props`](https://github.com/riddlemd/KHost/blob/main/Directory.Packages.props).
 
 ## License
 
-KHost is licensed under the [PolyForm Shield License 1.0.0](https://github.com/riddlemd/KHost/blob/master/LICENSE). Self-hosting for any purpose, including commercial karaoke events, is permitted; offering KHost or a derivative as a competing product or hosted service requires a separate license. See the [README](https://github.com/riddlemd/KHost#license) for details and contact.
+KHost is licensed under the [PolyForm Shield License 1.0.0](https://github.com/riddlemd/KHost/blob/main/LICENSE), **except** `KHost.Abstractions` and `KHost.Common`, the two projects a plugin builds against, which are MIT. Self-hosting for any purpose, including commercial karaoke events, is permitted; offering KHost or a derivative as a competing product or hosted service requires a separate license. See the [README](https://github.com/riddlemd/KHost#license) for details and contact.

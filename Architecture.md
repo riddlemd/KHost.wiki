@@ -1,95 +1,103 @@
 # Architecture
 
-KHost follows a layered architecture. Dependencies only point inward:
+KHost is a .NET 10 desktop app: a Blazor console rendered in a [Riftway](https://www.nuget.org/packages/Riftway) window (Riftway is an Electron-style .NET shell on Chromium/CEF), a Kestrel web server running in the same process, and a separate **screen** process (also Riftway) that plays the show on the room's display. Per-project detail is on [[Projects]].
+
+## Layering
+
+Dependencies point downward. `Abstractions` is the bottom layer and references no project.
 
 ```
-UI (KHost.UserInterface, KHost.Screen2)
-        │
-        ▼
-Domain  ──►  DataAccess
-        │         │
-        ▼         ▼
-          Abstractions
-        │
-        ▼
-       Plugins.Sdk
+UserInterface   (console window, Kestrel endpoints, startup)
+     │  └────────────────────────────► LocalScreen   (screen app; referenced for its page builder only)
+     ▼                                       │
+   Domain ───────────► DataAccess            │
+     │  │                 │                  │
+     │  ├──► Secrets, LrcLib (leaves)        │
+     │  └──► IPC.SignalR ◄───────────────────┘
+     ▼            │
+   Common ──► Abstractions ◄── Telemetry
 ```
 
-- **`KHost.Plugins.Sdk`** is the innermost project — plugin contracts plus the message broker, with no project references of its own, so everything may reference it.
-- **`KHost.Abstractions`** defines every interface and shared model, and references only the SDK. `Domain` and `DataAccess` reference it; the UI projects reference all of them.
-- **`KHost.Domain`** owns business logic and stateful services, registered as singletons in DI. A service with something to report publishes a message on `IMessageBroker`; components subscribe to the messages they care about and call `StateHasChanged()`. See [[Messaging]].
-- **`KHost.DataAccess`** owns EF Core persistence for the song library.
+- **`KHost.Abstractions`** (MIT) holds every plugin-facing interface and shared model: what a plugin builds against. It references no project (only a build-time analyzer) and no code that computes: a static method there is a build error (`KH0001`). Host-only contracts live beside their implementation, so a plugin cannot reach them.
+- **`KHost.Common`** (MIT) holds helpers *over* those contracts that both host and plugins want (formatting, media rules, discovery, display layout rules). It references only `Abstractions`.
+- **`KHost.DataAccess`** is EF Core 10 + SQLite persistence and the repositories ([[Data and Persistence]]).
+- **`KHost.Domain`** is the business logic: stateful services registered as singletons (queue, playback, venues, users, tips, media import, the HLS encode, the local-screen display provider, plugin loading). A service with something to report announces a message on `IMessageBroker`; components subscribe and redraw. See [[Messaging]].
+- **`KHost.IPC.SignalR`** is the wire between the host and its screen. Its contracts (`IScreenServer`, `IScreenClient`, `IScreenProvider`, `IScreenKeyStore`, and every command/state type) are *not* plugin contracts. Both `Domain` and `LocalScreen` reference it.
+- **`KHost.LocalScreen`** is the screen app. It does not reference `Domain`; it knows only the IPC contracts.
+- **`KHost.UserInterface`** is the executable: the console's Razor components, the web endpoints, startup and the window. It references everything above, including `LocalScreen` (for `ScreenPage`, which serves the venue dialog's layout preview; the screen itself runs as its own process from a copy placed in the host's output).
+- **Leaves:** `KHost.Secrets` (per-OS secret store), `KHost.LrcLib` (lyrics API client), `KHost.Telemetry`, `KHost.ServiceDefaults`.
 
-Several Abstractions interfaces are implemented outside Domain by design: `ICastService` (KHost.Cast), `IMediaPlayer` (KHost.Screen2), `IScreenClient`/`IScreenServer` (KHost.IPC.SignalR), `IAnalyticsService` (KHost.Telemetry), the repositories and `IDatabaseInitializer` (KHost.DataAccess), and `IInteractionDispatcher`/`IInteractionHandler<>` (KHost.UserInterface).
+Several `Abstractions` interfaces are implemented outside `Domain` by design: the repositories and `IDatabaseInitializer` (DataAccess), `IAnalyticsService` (Telemetry), and `IInteractionDispatcher` / `IInteractionHandler<>` (UserInterface). The Chromecast display provider is not in this repository at all; it is a plugin ([[Screens and Casting]]).
 
 ## Runtime data flow
 
 ```
-  Browser (Blazor circuit)
-        │
-        ▼
-  KHost.UserInterface ── Domain services ──► EF Core / SQLite   (song library)
-        │     ▲                           └─► JsonFileCacheService (./cache/*.json)
-        │     │                                                    (queue, venues, theme, plugins)
-        │     │  SignalR hub  /ipc/screen
-   commands  state
-        ▼     │
-  KHost.Screen2 (Photino)  ── HLS stream served by the host ──► second display
+  Riftway console window (Blazor, in-process)      browser tab (--headless only)
+        │                                                    │
+        └────────────── KHost.UserInterface ─────────────────┘
+                              │
+        Domain services ──► EF Core / SQLite            (library, users, venues, history)
+              │         └─► JSON cache (cache/*.json)    (queue, selected venue, plugin state, ...)
+              │
+              ├─ IDisplayProvider.LoadAsync(...) ── local screen: SignalR  /ipc/screen ──► KHost.Screen (Riftway)
+              │                                                                              ▲
+              └─ HlsMediaStreamService: one ffmpeg per song ── HLS at /media/{session}/{file} ┘
 ```
 
-**Host ⇄ screen interop.** The UI hosts a SignalR hub (`KHost.IPC.SignalR`) at `/ipc/screen`. The screen app connects as a SignalR client (`--server-uri` / `--screen-id`), receives playback commands, and pushes its `ScreenPlaybackState` back. `LocalScreenProvider` (an `IScreenProvider`) spawns screen processes from the Screens dialog, so a screen is a separate executable remote-controlled by the host console. Protocol details: [[Screens and Casting]].
+**Host ⇄ screen.** Kestrel hosts a SignalR hub (`ScreenHub`) at `/ipc/screen`. The screen app connects as a client with `--server-uri`, `--screen-id` and `--key-file`, receives commands, and reports state back. `LocalScreenProvider` (an `IScreenProvider`) launches the screen process; `LocalScreenDisplayProvider` (an `IDisplayProvider`) turns what the room should show into screen commands. Protocol details: [[Screens and Casting]].
 
-**Why the host transcodes.** The host runs one FFmpeg process per song (`HlsMediaStreamService` in Domain) and serves the result as an HLS playlist via `GET /media/{sessionId}/{fileName}`. Screens fetch that stream instead of decoding the file, which lets several of them share a decode, keeps them on a common timeline, and allows the same URL to be handed to a Cast receiver that has no access to the library. Pitch shifting (semitone transposition) is applied host-side at transcode time. The `/media` endpoint pins playlists to song start with `#EXT-X-START:TIME-OFFSET=0`, serves segments with range support, and sets `Access-Control-Allow-Origin: *` for Cast.
+**Why the host encodes.** For a song the screen cannot mix itself, the host runs one ffmpeg per song (`HlsMediaStreamService`, Domain) and serves the result as HLS at `GET /media/{sessionId}/{fileName}`. A display fetches that stream instead of opening library files, so the same URL works for the local screen and for a network receiver that cannot reach the library. Key and tempo changes, per-voice mixing, burned-in lyrics and video encoder choice are all applied host-side at encode time; a change of key or tempo reopens the stream at the playhead. The encode follows the connected display: a screen that decodes only open codecs gets VP9 + Opus in fMP4 segments, otherwise H.264 + AAC in MPEG-TS. The local screen can mix a format's stems itself (WebAudio), in which case no ffmpeg runs at all. The `/media` endpoint pins playlists to song start (`#EXT-X-START:TIME-OFFSET=0,PRECISE=YES`), serves segments with range support, sends `Access-Control-Allow-Origin: *`, and answers 503 with `Retry-After` while a live playlist is not yet readable. Break music and ad beds travel the same way (see [[Break Music and Ads]]).
 
-**Reachable, without exposing the console.** Kestrel binds every interface so a receiver or an off-machine screen can fetch the stream. `LanAccessPolicy` — the first middleware in the pipeline — answers only `/media` and `/ipc/screen` off-box and returns a bare 404 for everything else; the queue, library, and venue settings stay on the host machine. Cookie authentication ([[Users and Permissions]]) layers on top of that for the console itself, but the network boundary never relies on it: off-box requests are refused before authentication runs. The port is declared once, in `appsettings.json` (`Urls`); the launch profile intentionally sets no `applicationUrl`.
+**Network access policy.** Kestrel binds every interface (`Urls` in `appsettings.json`, default `http://*:5251`) so a screen or receiver on the LAN can fetch media. `LanAccessPolicy` is the first middleware: a request is allowed if it comes from loopback *with* a loopback `Host` header (so DNS rebinding cannot pose as local) or if its path is under `/media` or `/ipc/screen`. Everything else from off-box gets a bare 404 before it can reach the console, static assets or error pages. There is no login: the console is reachable only from the host machine, and the off-box surface is the media stream and the hub. The hub authenticates each screen on its own: a screen proves it holds a per-screen key, and every message is HMAC-signed ([[Screens and Casting]]). The `/health` and `/alive` endpoints exist only in the Development environment.
 
-**Why two persistence strategies?** The song library is large, relational, and benefits from SQL indexes. The queue, venue selection, theme choice, and plugin state are small, frequently-mutated session state; serializing them as JSON blobs (`ICacheService` → `./cache/*.json`) is simpler and keeps the host running even if the DB is momentarily unavailable. Details: [[Data and Persistence]].
+**Two persistence strategies.** The library, users, venues and performance history are relational data in SQLite. The queue, selected venue, plugin state and similar small, frequently changing state are JSON files under `cache/` via `ICacheService`. Details: [[Data and Persistence]].
 
 ## Startup sequence
 
-`KHost.UserInterface/Program.cs`:
+`KHost.UserInterface/Program.cs`, in order:
 
-1. Single-instance guard — an exclusive lock on `.instance.lock` in the app directory; a second launch shows a message box (or stderr when `--headless`) and exits 1.
-2. Service registration: `AddServiceDefaults` (Aspire), `AddTelemetry`, `AddDomain`, `AddPlugins` (plugin discovery/loading — must run before the container is built), `AddDataAccess`, `AddSignalRIPCServer`, `AddCast`, cookie authentication plus one authorization policy per `KHostPermission` ([[Users and Permissions]]), and UI-only services (`IThemeService`, `IDialogService`, interaction handlers, startup-redirect providers).
-3. Init-on-startup, each hard-failing the app on error: `IDatabaseInitializer` (migrate + seed), then `IVenuesService`, `ISingerQueueService`, `IThemeService`, `IScreenCoordinationService`.
-4. Middleware: `LanAccessPolicy` gate → exception handler (`/Error`) → status-code re-execute (`/not-found`) → authentication → console-principal override when `Auth:RequireLogin` is off → authorization → antiforgery → startup redirect (first-run `/setup` wizard, `--start-page`) → static assets → interactive-server Razor components.
-5. Endpoints: the Blazor app, the SignalR hub at `/ipc/screen`, `GET /media/{sessionId}/{fileName}`, and the native-form auth endpoints `POST /auth/login` / `POST /auth/logout`.
-6. Native shell: unless `--headless`, Kestrel is started, the live listening address is resolved (wildcard hosts normalized to `localhost`) and back-filled into `LocalScreen:ServerUri` and `MediaStream:BaseAddress`, and a `PhotinoWindow` (1440×900) opens on that URL. Window close stops the app and vice versa.
+1. **Velopack hooks.** `VelopackApp.Build()...Run()` runs first: the installer/updater starts the app with hook arguments and expects it to act and exit. An update downloaded last run is installed here, unless automatic updates are off. See [[Updates and Releases]].
+2. **Parent console** attached (Windows), so an already-running message has somewhere to print.
+3. **Single-instance lock.** An exclusive lock on `.instance.lock` in the data folder (`FileShare.None`; the OS drops it even on a kill). A second launch shows a native message box, or writes to stderr under `--headless`, and exits with code 1. If the file cannot be opened at all (left by another account) the message says to delete it or fix access.
+4. **Legacy data adoption:** data kept beside an older build's executable is copied once into the data folder.
+5. **Window shell.** Unless `--headless`, `RiftwayApp.Create("KHost")` is made before anything touches Chromium, with its profile under `<data>/browser`.
+6. **Configuration and logging.** `AddKHostConfiguration` adds a `NativeShell` flag and the `cache/settings.json` overlay (written by App Settings, registered last so it wins, reloaded on change). `AddKHostLogging` sets up Serilog (console + a per-launch file in `logs/`, 10 MB roll, stale-log sweep, periodic retention). `LimitShutdownWait` caps the host's graceful exit (see Shutdown).
+7. **Service registration:** `AddServiceDefaults`, `AddTelemetry`, `AddDomain`, `AddPlugins` (discovery and loading, which must precede the container build), `AddDataAccess`, `AddSignalRIPCServer`. Then one renderer: Blazor Server circuits (`AddRazorComponents().AddInteractiveServerComponents()`) when headless, or `AddRiftwayBlazor()` for the window (the two use different JS runtimes and navigation managers). Then the UI-only services, `AppUpdateService` (window only), and the interaction handlers.
+8. **`InitializeHost`** (before endpoints are mapped, so a screen cannot connect to services that do not exist yet). Each step either exits the process on failure (**fatal**) or logs and carries on (**warn**): log what the plugin loader found; database initialization/migrations (fatal); venues (fatal); hosts (warn); the show-night and settings migrations (warn); singer queue (fatal); themes (fatal); plugin entry points (`IPluginInitializer`, never fatal: a plugin that throws is marked); then every `IStartsWithTheHost` service is resolved so it can subscribe to the broker before the first screen arrives (fatal); background ffmpeg/ffprobe check and video-encoder probe (not awaited); remaining migrations; break music and ad scheduling (warn).
+9. **Endpoints:** `MapDefaultEndpoints` (health, Development only), the screen hub at `/ipc/screen`, the media stream and the other host endpoints below.
+10. **Lifetime hooks** are registered, then **`UseKHostPipeline`**.
+11. **Run.** Headless: `app.Run()`. Otherwise `RunWithNativeShell`: start Kestrel, resolve the live listening address (wildcard hosts normalised to `localhost`), open the window, and run Riftway's loop on this thread until the last window closes, then stop the host. On `ApplicationStarted` the resolved address is back-filled into `LocalScreen:ServerUri` and `MediaStream:BaseAddress` (when not set explicitly), and a screen is launched if App Settings says to launch one on startup.
 
-## The window is an appliance
+**Middleware order** (`UseKHostPipeline`): the `LanAccessPolicy` gate, always first; then, only when the console is served to browsers (headless): exception handler to `/Error` (outside Development), status-code re-execute to `/not-found`, antiforgery, startup redirect (the first-run `/setup` wizard, or `--start-page`; machine-facing paths are exempt), static assets, interactive-server Razor components. In window mode the pipeline is the gate and the mapped endpoints only; the window renders the console itself.
 
-A Release build's native window stops behaving like a browser. `SetDevToolsEnabled(false)` closes
-the developer tools natively on all three platforms — both the "Inspect Element" item in a text
-field's own menu and the F12 / Cmd-Opt-I shortcuts, neither of which the page can reach. Deliberately
-not `SetContextMenuEnabled(false)`: on Windows and Linux that is all-or-nothing and would take cut,
-copy and paste with it, and on macOS it is a documented no-op. `wwwroot/js/shell-lockdown.js`
-suppresses the page context menu everywhere except a field being typed into, and blocks the reload,
-back/forward and view-source shortcuts along with the mouse thumb buttons.
+**Host endpoints:** `/ipc/screen` (hub); `/media/{sessionId}/{fileName}` (HLS); `/media/image/{mediaId}`; song levels, video backdrops and visualiser presets under `/media/...`; `/plugins/{pluginId}/icon.png`, `/plugins/{pluginId}/themes/{themeId}.css`, `/plugins/{pluginId}/sounds/{soundId}`; `/css/themes/custom/{themeId}.css`; `/sound-board/{mediaId}`; and `/screen-preview` (the screen's own page in preview mode, for the venue dialog).
 
-The gate is the **build configuration**, not the environment: a Debug build keeps its tools. It
-cannot be the environment, because an unpublished run has to stay in Development to serve its static
-web assets at all — start one in Production and the page arrives with no CSS and no
-`blazor.web.js`.
+## The console window
 
-One honest limitation: reload and back navigation cannot be fully closed from application code.
-The settings that govern them are not exposed by Photino, and blocking their keys from JavaScript is
-unreliable on every platform — WebView2 in particular handles them before the DOM sees the event.
-The JavaScript stops casual attempts; it will not stop a determined operator.
+The window is Blazor Hybrid: the console's components render in-process into a 1440×900 Riftway `BrowserWindow` (`LoadBlazor<Routes>`, host page `native.html`), on the `app://` origin. The window never goes through Kestrel for its own pages. Requests for the host's own endpoints (`/media/`, `/plugins/`, `/css/themes/custom/`, `/sound-board/`) are forwarded from the `app://` origin to Kestrel by `NativeShellRequests`; the page title is held at "KHost"; and a link the page opens in a new window goes to the OS browser, but only `http(s)` links. Anything else is refused and logged.
+
+### The window is an appliance
+
+A Release build's window stops behaving like a browser. The gate is the **build configuration** (`Program.IsDebugBuild`), not the environment: an unpublished run has to stay in Development to serve its static assets at all, so the environment cannot decide. In a Release build `WebPreferences.DevTools` is off, which closes the inspector and its shortcuts natively, and the host serves `/_khost/shell.js` to add `js/shell-lockdown.js`: it suppresses the page context menu except in a text field (so cut/copy/paste/spelling stay), blocks the mouse thumb buttons, and keeps swipe-to-navigate from leaving the console; the reload/back/view-source keys are handled by the shared `browser-keys.js`. A Debug build keeps its tools. The JavaScript stops casual attempts, not a determined operator. A headless browser tab gets none of this.
 
 ## Shutdown
 
-All three shutdown tasks hang off `ApplicationStopping`, so they run on every graceful exit — closing the window (which calls `app.StopAsync()`), Ctrl+C, or a `SIGTERM` — but not on a force kill:
+Every graceful exit (window closed, Exit, Ctrl+C when headless, update restart) runs the `ApplicationStopping` hooks, then ends within a **5-second cap** (`HostConfigurationExtensions.ShutdownTimeout`). The default is 30 seconds, and the web server spends all of it waiting on a browser that keeps its connection open; the process, and its single-instance lock, would outlive the exit and starting KHost again would be refused as already running. So everything that matters runs in the hooks, before that wait. Nothing runs on a force kill.
 
-- **HLS sessions are swept**: `IMediaStreamService.CloseAllAsync()` kills the ffmpeg processes and removes the per-session temp directories, which otherwise outlive the process.
-- **The singer queue is cleared**, if the selected venue has `ClearQueueOnClose` set. Failures are logged and swallowed: a queue that will not clear must not block the shutdown.
-- **Screens the host launched are closed**: `IScreenProvider.CloseSpawnedScreens()` kills the child processes `LocalScreenProvider` started. Screens the host did not spawn — anything on another machine — keep running and fall back to their lost-host behaviour, so quitting never takes down a display someone else is driving. This is a kill of our own children, deliberately not a message on the hub, which would reach every screen. It has to live here rather than in the provider's `Dispose`: on macOS closing the window tears the process down inside Photino, so container disposal never runs.
+`ApplicationStopping` callbacks run last-registered-first, so the registration order in `Program.cs` (lifetime hooks, then the native shell) fixes this order of execution:
+
+1. **The native shell's hook** (registered last, so it fires first): if the host is stopping on its own (an update restart, say), it tells Riftway to quit so the window goes with it. When the window's own close started the shutdown there is nothing left to quit.
+2. **Cleanup, in one hook with an explicit order**, each step guarded so a failure is logged and the rest still run: clear the singer queue (a venue's *clear queue on close*); cancel in-progress plugin installs; cancel in-progress downloads (so a provider's helper process does not outlive the host); stop break music that was kept silent under a song (so the provider restores its level); sweep the HLS sessions (`IMediaStreamService.CloseAllAsync()` kills ffmpeg and deletes the temp directories); finally remove ephemeral and single-use media files, last so no encode still holds a file open and so a queue a venue keeps still has its files.
+3. **Screens the host launched are closed.** Each local display provider is told a disconnect is coming, then every `IScreenProvider.CloseSpawnedScreens()` kills the screen processes it started and revokes their keys. A screen started by hand is left alone and falls back to its lost-host behaviour. This is a kill of the host's own children, not a message on the hub (which would reach every screen).
+
+The screen hub also drops any connection that arrives once the host is stopping, so a reconnecting screen cannot hold the exit open.
 
 ## Interaction dispatch (Domain → UI dialogs)
 
-Domain code never references UI types. It sends a typed request through `IInteractionDispatcher`, which resolves the matching `IInteractionHandler<TRequest, TResponse>` from DI; handlers bridge dialogs into awaitable calls with `TaskCompletionSource`. Handlers on master: duplicate-song confirmation, show-lyrics, edit-media.
+Domain code never references UI types. It sends a typed request through `IInteractionDispatcher` (`Abstractions`), which resolves the matching `IInteractionHandler<TRequest[, TResponse]>` from DI; handlers bridge dialogs into awaitable calls with `TaskCompletionSource`. Registered requests: edit media, show lyrics, show a plugin table, confirm a duplicate song, and a text prompt (the way a plugin asks the host for a value). Handlers are registered in `Startup/ServiceCollectionExtensions.cs`.
 
-## Host console UI
+## Console routes and themes
 
-Routable pages: `/` (host console: now-playing, singer queue, media search), `/setup` (first-run wizard), `/settings/{media-manager, media-importer, plugins-manager, tips-manager, user-groups-manager, users-manager, venues-manager}`, plus `/Error` and `/not-found`.
+Routable pages: `/` (hosting dashboard: now playing, singer queue, search), `/setup` (first-run wizard), `/Error`, `/not-found`, and under `/settings/`: `about`, `ads-manager`, `app-settings`, `break-music-manager`, `downloads-manager`, `media-importer`, `media-manager`, `plugins-manager`, `theme-manager`, `tips-manager`, `user-groups-manager`, `users-manager`, `venues-manager`, `visualisations-manager`.
 
-Themes are CSS files in `wwwroot/css/themes/` (grape is the default), enumerated by `ThemeService` at startup; the choice persists via `ICacheService` and switching is an in-process service call — there is no HTTP API for themes.
+Themes are CSS files: the built-ins in `wwwroot/css/themes/` (Inkwell is the default and the fallback), plugin-supplied themes served from `/plugins/{id}/themes/{themeId}.css` while the plugin is loaded, and custom themes edited in the Theme Manager, served from `/css/themes/custom/{themeId}.css`. The choice persists through `ICacheService`, and switching is an in-process service call (`ThemeService`) announced as `ThemeChanged`; there is no HTTP API for it. Plugin themes are covered on [[Plugins]].

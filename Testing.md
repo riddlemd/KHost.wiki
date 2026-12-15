@@ -7,6 +7,9 @@ dotnet test tests/KHost.UnitTests
 # The integration tests — drive real external tools (see below)
 dotnet test tests/KHost.IntegrationTests
 
+# The screen page's scripts (Node 22+, no packages to install)
+cd src/KHost.LocalScreen/screen-ui-tests && npm test
+
 # Narrow to one class/test
 dotnet test tests/KHost.UnitTests --filter "FullyQualifiedName~Name"
 
@@ -14,22 +17,66 @@ dotnet test tests/KHost.UnitTests --filter "FullyQualifiedName~Name"
 dotnet test KHost.slnx
 ```
 
-The line between the two projects: a test that needs anything outside the process — an external binary, a live service — is an integration test. In-process I/O (temp files, in-memory SQLite) stays in the unit suite.
+Build first with `(cd src/KHost.UserInterface && npm install)` — the UI build runs `copy:vendors` and fails without `node_modules`. When the IDE holds `bin/`, add `"-p:BaseOutputPath=./obj/_build"` as the build does (see [[Development]]).
+
+There are three suites:
+
+| Suite | Runs with | Needs |
+|---|---|---|
+| `KHost.UnitTests` | `dotnet test` | .NET SDK only — no ffmpeg, no network, no OS keychain |
+| `KHost.IntegrationTests` | `dotnet test` | ffmpeg and ffprobe; some tests also need a platform feature, see below |
+| Screen UI scripts | `npm test` in `src/KHost.LocalScreen/screen-ui-tests` | Node.js 22 or later |
+
+The line between the first two: a test that needs anything outside the process — an external binary, a live network device — is an integration test. In-process I/O (temp files, in-memory SQLite) stays in the unit suite.
+
+The CI workflow (run by hand from the Actions tab) builds and runs the screen scripts and the unit tests on Ubuntu, Windows and macOS. The release workflow runs the same gate before it packs anything (see [[Updates and Releases]]); neither runs the integration suite.
 
 ## KHost.UnitTests
 
-xUnit + NSubstitute. Test classes mirror the `src/` layout (`Domain/Services/Foo.cs` → `Domain/Services/FooTests.cs`); names follow `MethodUnderTest_Scenario_ExpectedBehavior`; substitutes live in field initializers; an announcement is tested by subscribing a counter to the real broker the service was built with, or by substituting `IMessageBroker` and asserting `Received(1).Announce(...)`. The suite is deliberately skip-free.
+xUnit + NSubstitute, with bUnit for components. The suite is deliberately skip-free.
+
+- **Layout:** a test file mirrors its subject's path (`Domain/Services/Foo.cs` → `Domain/Services/FooTests.cs`); split by aspect (`Foo<Aspect>Tests.cs`) once a file passes about 600 lines. A test spanning several services lives in the owning layer's folder, named for the behaviour.
+- **Naming:** the name states the observable behaviour and reads as a sentence, with underscores for spaces — `Member_Scenario_Outcome` when one member is under test, `Scenario_Outcome` when the subject is a class or a flow. Never name the implementation (`_CallsRepository`).
+- Substitutes live in field initializers. An announcement is tested by subscribing a counter to the real broker the service was built with, or by substituting `IMessageBroker` and asserting `Received(1).Announce(...)`.
+- Times are stored in UTC, so arrange test data in UTC; a test using local time can cancel the offset and pass by accident.
+- **Component tests** render with `BunitContext`, register a broker (components inject one), set `JSInterop.Mode = JSRuntimeMode.Loose`, and dispatch a real event rather than calling a handler directly.
 
 Notable infrastructure:
 
 - **`SqliteTestDatabase`** — repository tests run against a real in-memory SQLite database (schema from the EF model, not migrations, so the raw FTS5 SQL isn't needed). Repository LINQ only becomes real SQL at the provider, so faking the provider would test expression trees, not behavior.
-- **`AsyncNamingConventionTests`** (`Conventions/`) — reflection sweep across the referenced assemblies asserting every `Task`/`ValueTask`-returning method ends in `Async`. A new project needs a `ProjectReference` from `KHost.UnitTests` to be covered.
-- **Plugin loader tests** cover discovery failure modes (missing/invalid manifest, duplicate id, API version mismatch, missing entry assembly) and end-to-end load/registration.
+- **`TempSqliteFile`** — a test that needs a database *file* gets it here (`NewPath`, `ConnectionString`, `Delete`): pooling off, and every SQLite side file (`-wal`, `-shm`) deleted. `TempSqliteFileConventionTests` fails a test that builds its own path. Other loose files go in `TestDataRoot.Folder`, deleted when the run ends.
+- **Convention tests** (`Conventions/`) — reflection and source sweeps that keep the rules in [[Development]] true:
+  - `AsyncNamingConventionTests` — every `Task`/`ValueTask`-returning method ends in `Async`. A new project needs a `ProjectReference` from `KHost.UnitTests` to be covered.
+  - `LicenceBoundaryTests` — an MIT project (`Abstractions`, `Common`) references only MIT projects and ships a `LICENSE`.
+  - `NoStaticMethodsInAbstractionsTests` and `ExplicitEnumValuesInAbstractionsTests` — the analyzer rules behind the published contracts.
+  - Others cover Razor style, async-void, header button sizes, SQLite pooling, and the release workflow.
+- **Plugin tests** (`Domain/Services/Plugins/`) cover discovery failure modes (missing or invalid manifest, duplicate id, contracts the host lacks, missing entry assembly), loading and registration, settings binding, staging and applying installs, the catalog service and the payload checks. `PluginExtensionInterfaceTests` pins which interfaces are marked `[PluginExtensionPoint]`. The `CatalogSync` tests cover the catalog tool; there is no catalog test in this repo, since the catalog lives in `KHost.Releases` and has its own CI.
 
 ## KHost.IntegrationTests
 
 Tests that drive real external tools, each guarding its own presence:
 
-- **Transcode tests** (`HlsMediaStreamServiceTranscodeTests`) run real **ffmpeg** and use **ffprobe** to assert a segment carries audio; they skip when ffmpeg is not installed.
-- **`EnvironmentCoverageTests`** is the counterweight to that skipping: if ffmpeg or ffprobe is missing, it fails the run in plain words rather than letting silently-skipped coverage read as a pass. Set `KHOST_SKIP_ENVIRONMENT_TESTS=1` to accept the gap.
-- **Cast tests** (`CastServiceTests`) drive a real CASTV2 receiver and need the [Chromecast-Emulator](https://github.com/riddlemd/Chromecast-Emulator) listening on `127.0.0.1:8009`; they skip (via a 1-second connect probe) when it isn't. The no-receiver cast paths are covered emulator-free in the unit suite (`CastServiceDisconnectedTests`).
+- **ffmpeg / ffprobe tests** (the `HlsMediaStreamService…` encode, burn-in and stem tests, `AudioTrackMixTests`, `CdgMediaProbeTests`, `FfprobeMediaProbeTests`, `SongLevelsServiceTests`, `VideoBackdropServiceTests`…) run the real programs, found on `PATH`, and skip when ffmpeg is not installed. The open-codec test also needs a build with `libvpx-vp9` and `libopus`.
+- **Hardware encoder tests** (NVENC, AMF, Quick Sync, VideoToolbox, Media Foundation) each skip on a machine that cannot run that encoder.
+- **`EnvironmentCoverageTests`** is the counterweight to that skipping: if ffmpeg or ffprobe is missing from `PATH`, it fails the run in plain words rather than letting silently-skipped coverage read as a pass. Set `KHOST_SKIP_ENVIRONMENT_TESTS=1` to accept the gap.
+- **`FFmpegInstallTests`** installs this machine's pinned FFmpeg build for real: it downloads the archive named for the platform in [`ffmpeg-builds.json`](https://github.com/riddlemd/KHost/blob/main/src/KHost.Domain/Services/FFmpeg/ffmpeg-builds.json) (URL, `sha256`, size), installs it into a temp folder and runs `-version` on both programs. It needs the network, and skips with `KHOST_SKIP_ENVIRONMENT_TESTS` set or where no build is pinned (Linux has none). The manifest's shape is checked offline in the unit suite.
+- **OS secret store tests** (`WindowsSecretStoreTests`, `MacOsSecretStoreTests`) run against the real Credential Manager or keychain and skip on any other platform.
+- **`DeepCleanTests`** run the repository's `Directory.Build.targets` Clean against a seeded output folder, checking it keeps runtime state (`cache/`, `plugins/`, `bin/`, …) and deletes only build output.
+
+## Screen UI scripts
+
+The screen page's JavaScript (`src/KHost.LocalScreen/screen-ui/*.js`) is tested under Node's own runner:
+
+```bash
+cd src/KHost.LocalScreen/screen-ui-tests
+npm test        # node --test
+```
+
+Node 22 or later; there are no packages to install. The tests load `screen-ui/*.js` in `index.html`'s tag order into one `vm` context, so they exercise the factories that take injected clocks, canvases and senders (player commands, lyrics overlay, lead-ins, lyric progress, visualiser drawing, console shortcuts and settings search). Drawing is compared against files in `golden/`.
+
+## Habits worth keeping
+
+- **Run the suite under load before trusting green** — a test that races a background task passes on a quiet machine.
+- A service that starts work in its constructor races a test that stubs a substitute *after* building it; arrange everything before construction.
+- To prove a handler doesn't throw after its first `await`, call it by reflection inside `cut.InvokeAsync` and await its task — bUnit swallows it otherwise. Wait for fire-and-forget work by awaiting a task the service exposes, never a fixed delay.
+- A dialog with more than one way to save (Edit Venue's split Save) is tested refused, then saved the other way, both ways round.
