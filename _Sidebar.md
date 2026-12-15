@@ -1,6 +1,7 @@
 **KHost**
 
 - [[Home]]
+- [[Screenshots]]
 - [[Getting Started]]
 - [[Configuration]]
 - [[Users and Permissions]]

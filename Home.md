@@ -9,10 +9,15 @@ KHost is two programs:
 
 When a song starts, a renderer answers what the connected display gets: stems the display mixes itself, a stream the host encodes with FFmpeg into HLS at play time (one FFmpeg per song, nothing pre-rendered), or both. **One display is connected at a time**: the local screen, or a device a plugin supplies, such as a Chromecast through the Chromecast plugin. The connected display reports the song's position, and the host trusts only that report.
 
+![The KHost console during a show](images/01-dashboard-during-a-show.png)
+
+More pictures of the console and the room screen: [[Screenshots]].
+
 ## Documentation
 
 | Page | Contents |
 |---|---|
+| [[Screenshots]] | The console and the room screen during a show |
 | [[Getting Started]] | Installing a release, running from source, the first-run wizard, where data lives |
 | [[Configuration]] | `appsettings.json` keys, the settings overlay, App Settings, Edit Venue and host overrides, command-line flags |
 | [[Users and Permissions]] | Users, groups and hosts; why there is no sign-in |
