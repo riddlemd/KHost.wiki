@@ -74,6 +74,16 @@ npm test        # node --test
 
 Node 22 or later; there are no packages to install. The tests load `screen-ui/*.js` in `index.html`'s tag order into one `vm` context, so they exercise the factories that take injected clocks, canvases and senders (player commands, lyrics overlay, lead-ins, lyric progress, visualiser drawing, console shortcuts and settings search). Drawing is compared against files in `golden/`.
 
+## Where test output goes, and cleaning up
+
+- **Test databases** go in the system temp folder through `TempSqliteFile` (opened unpooled, deleted with their `-wal` and `-shm` files). A convention test refuses any other way of making one, so a full run leaves no `khost-*` files behind.
+- **Hang dumps**: `dotnet test --blame-hang-timeout 60s` writes a *mini* dump (tens of MB) into `tests/<project>/TestResults/`, because `Directory.Build.props` sets the dump type. Add `--blame-hang-dump-type full` only when you need the whole heap: a full dump is about 8 GB. Delete `tests/*/TestResults` when you're done with them.
+- **macOS signature-check copies (dev builds only)**: macOS copies a dev build's app bundle to `$TMPDIR/../X/<bundle id>.code_sign_clone/` each time it launches (about 300 MB for the screen). A signed, notarized release makes none. The console's own copy goes when it quits normally, but the screen's copy stays, since a dev build runs the screen from inside `KHost.app`, and a nested bundle's copy is kept even after a clean close. Clear them with KHost closed:
+
+```bash
+rm -rf "$TMPDIR/../X/dev.riddlemd.khost.code_sign_clone" "$TMPDIR/../X/dev.riddlemd.khost.screen.code_sign_clone"
+```
+
 ## Habits worth keeping
 
 - **Run the suite under load before trusting green** — a test that races a background task passes on a quiet machine.
