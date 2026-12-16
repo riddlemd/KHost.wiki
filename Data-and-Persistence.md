@@ -43,12 +43,13 @@ Deleting the data root deletes the library, users and queue. A dev run from sour
 
 ### What startup does
 
-`DatabaseInitializer` creates the folder, runs `MigrateAsync`, then four repairs:
+`DatabaseInitializer` creates the folder, runs `MigrateAsync`, then five repairs:
 
 1. **Fold the sort columns** — media rows that predate `TitleFolded`/`ArtistFolded` have them filled in (Unidecode cannot run in SQL, so the migration leaves them empty).
-2. **Sweep stalled downloads** — rows left in an *acquiring* status by an unclean shutdown become `Broken`, or `NotDownloaded` when their provider asked the host to keep the file only for a while (ephemeral or single-use) and the file is gone.
-3. **Reconcile file lifetime** — for ephemeral or single-use rows, `Ready` with a missing file becomes `NotDownloaded`, and `NotDownloaded` with the file back becomes `Ready`.
-4. **Ensure the shipped visualisation playlists** — "Basic Backgrounds" and "Advanced Backgrounds" (fixed ids, built-in so they cannot be deleted) are recreated if a row is somehow gone.
+2. **Fold the file paths** — media rows that predate `FilePathFolded` have it filled in (`FoldUnfoldedMediaPathsAsync`). The migration cannot do it with SQLite's `upper()`, which folds ASCII only and would store `SöNG` for `Söng`, a row that would then never be found by its path. A filled row is never empty again, so later starts find nothing to do.
+3. **Sweep stalled downloads** — rows left in an *acquiring* status by an unclean shutdown become `Broken`, or `NotDownloaded` when their provider asked the host to keep the file only for a while (ephemeral or single-use) and the file is gone.
+4. **Reconcile file lifetime** — for ephemeral or single-use rows, `Ready` with a missing file becomes `NotDownloaded`, and `NotDownloaded` with the file back becomes `Ready`.
+5. **Ensure the shipped visualisation playlists** — "Basic Backgrounds" and "Advanced Backgrounds" (fixed ids, built-in so they cannot be deleted) are recreated if a row is somehow gone.
 
 It does **not** seed a user, venue or media. The built-in user groups (Admins `…0001`, Regulars `…0002`, Hosts `…0003`) and the shipped playlists come from migrations; the first venue is created by the setup wizard.
 
@@ -94,7 +95,7 @@ Same-size files are commoner in a karaoke library than elsewhere: CD+G is fixed-
 
 Rows imported before fingerprints existed are measured (a stat, no read) at the start of the next import run; their hashes fill in lazily, only when a size collision actually needs them. Duplicates *within* one selection are caught too, not just against the stored library.
 
-This catches byte-identical files only — the same song re-encoded is a different file, and recognising that would need audio fingerprinting, which KHost does not do. The path lookup (`GetExistingFilePathsAsync`) remains for the media browser, which flags already-imported files while listing a folder; it compares paths case-sensitively on Linux and case-insensitively elsewhere.
+This catches byte-identical files only — the same song re-encoded is a different file, and recognising that would need audio fingerprinting, which KHost does not do. The path lookup (`GetExistingFilePathsAsync`) remains for the media browser, which flags already-imported files while listing a folder; it compares paths case-sensitively on Linux and case-insensitively elsewhere. On macOS and Windows it, and `FindByFilePathAsync`, match on the indexed `FilePathFolded` column (see [Text folding](#text-folding)); on Linux they match `FilePath` exactly.
 
 ### Tables as SQLite has them
 
@@ -118,6 +119,7 @@ Generated from the current EF model snapshot (`DefaultContextModelSnapshot`), so
 | `DateAdded` | TEXT | no | indexed |
 | `Duration` | TEXT | yes | — |
 | `FilePath` | TEXT | no | unique |
+| `FilePathFolded` | TEXT | no | indexed |
 | `FileSize` | INTEGER | yes | indexed |
 | `Format` | TEXT | no | — |
 | `ImageScaling` | INTEGER | no | — |
@@ -298,11 +300,13 @@ Every searched column has a folded companion — `Media.SearchFolded` (title and
 
 The folded value is stored rather than computed at query time because the bundled SQLite folds ASCII only: `lower()` and `COLLATE NOCASE` never match a stored `ZOË` against a typed `zoë`, and the miss is silent. Folding in .NET and indexing the result keeps matching in SQL and correct. It is also why `Media` has no index on `Title` or `Artist`: every sort and search reads the folded columns, and the indexes `(Type, TitleFolded)` and `(Type, ArtistFolded)` serve the listings (which always filter on type first).
 
+`Media.FilePathFolded` is the one folded column that is not for search. It holds the path upper-cased exactly as .NET's `OrdinalIgnoreCase` compares (`EntityFolding.FoldPath`; no transliteration), so two paths fold alike exactly when that comparison calls them equal. It is written on every platform, so the column means the same wherever the database goes, but only macOS and Windows look paths up by it (an equality on its index, `IX_Media_FilePathFolded`); Linux paths are case-sensitive and match `FilePath` exactly. The index is not unique: a library built on Linux may hold `Song.mp4` and `song.mp4` as two files. Never fold a path in SQL with `lower()`/`upper()`, and anything that writes `Media.FilePath` around EF writes `FilePathFolded` too.
+
 `KHost.Common.Orthography.StylisedSpelling` resolves the spellings artists use where a symbol stands in for a letter (`$`→`s`, `!`→`i`, `@`→`a`), so `Ke$ha` is found by typing `kesha`. It is kept separate from transliteration because those characters are already ASCII — Unidecode has no reason to touch them, and which symbol reads as which letter is knowledge about names, not about Unicode. It applies to **media only** (`EntityFolding.FoldMedia`): a singer on the roster called `P!nk` is a different person from `Pink`. Digits are deliberately left alone — the rule that turns `Deadmau5` into `deadmaus` also ruins `Blink-182` and `50 Cent`, which needs a per-artist alias list instead.
 
 Folding happens on the write path, not in the models: `DefaultContext.SaveChanges` (both overloads) runs `EntityFolding.Apply` over every added or modified entity. Models stay plain data, nothing that writes through EF can forget, and the stored value stays observable. A modified entity is refolded only when the text it mirrors is itself being written, so a partial update (fingerprints on a row loaded minutes ago) cannot undo a rename made in between.
 
-Because the values are derived, a migration can only seed them with SQLite's own `lower()`; the one repair that runs at startup is the title/artist fill described under [What startup does](#what-startup-does). `UsersRepository.FindByNameAsync` tries the exact spelling before the folded one, so a pre-upgrade database holding two names the fold now treats as equal can still find the one that could not be refolded.
+Because the values are derived, a migration can only seed them with SQLite's own `lower()`; the repairs that run at startup are the title/artist and file path fills described under [What startup does](#what-startup-does). `UsersRepository.FindByNameAsync` tries the exact spelling before the folded one, so a pre-upgrade database holding two names the fold now treats as equal can still find the one that could not be refolded.
 
 ### Full-text search (FTS5)
 
@@ -330,6 +334,7 @@ Migrations live in `src/KHost.DataAccess/Migrations`, named `yyyyMMddHHmmss_<Nam
 
 - **Add one** with the repo's local `dotnet-ef` tool (`dotnet tool restore`, then `dotnet ef migrations add <Name> --project src/KHost.DataAccess`); a schema change to any `DbSet<T>` model needs one, and the pull request template asks for it. Check the generated `Up` and `Down`, and keep `DefaultContextModelSnapshot` committed with it.
 - **Renames of past things stay in history.** Code and the database spell it "color"; old migrations still say "Colour", and `RenameColourColumnsToColor` renamed `VisualisationEntries.Colour`/`ColourScheme` to `Color`/`ColorScheme` in 2.5.0.
+- **A folded column is added empty and filled at startup.** SQL cannot fold the way .NET does, so `AddMediaTitleArtistFolded` and `MediaFilePathFolded` (which also adds the non-unique `IX_Media_FilePathFolded`) add their columns with an empty default, and `DatabaseInitializer` fills old rows on the next start ([What startup does](#what-startup-does)).
 - **Hand-write what EF cannot see**: the FTS table and triggers, data backfills (`json_set` on `Venues.Settings`), and renames of seeded rows. `PluralUserGroupNames` renames the built-in groups only while they still have their original names and skips a name another group already holds.
 - **Never collapse the chain as a step in adding a column.** Regenerating it destroys the runtime library, users and queue, and the FTS migration has to be re-authored by hand or search throws `no such table: media_fts`. The procedure for deliberately collapsing it is in [[Development]].
 - **KHost only migrates forward.** Nothing runs `Down` at startup, so a newer build may leave the database in a shape an older release does not expect — which is what the backup below is for.

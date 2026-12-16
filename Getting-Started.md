@@ -21,7 +21,7 @@ KHost plays every song through FFmpeg and reads each file's length and tags with
 2. `bin/` in the data folder (below), where KHost installs its own copy,
 3. `PATH`.
 
-On Windows x64 and macOS (Apple silicon and Intel) KHost can download a pinned third-party build for you, from the setup wizard or from App Settings, after checking its size and SHA-256. There is no download for Linux: install FFmpeg yourself and put it on `PATH` or point the setting at its folder.
+On Windows x64 and macOS (Apple silicon and Intel) KHost can download a pinned third-party build for you, from the setup wizard or from App Settings, after checking its size and SHA-256. A download that receives no data for 30 seconds fails with a plain message, and Install can be pressed again. There is no download for Linux: install FFmpeg yourself and put it on `PATH` or point the setting at its folder.
 
 ### Hardware
 
@@ -82,4 +82,4 @@ Set the `KHOST_DATA_ROOT` environment variable to use another folder, for exampl
 | `browser/` | The console window's own Chromium profile. |
 | `.instance.lock` | Held while KHost runs. |
 
-Encoded streams are scratch and live under the system temp folder (`khost-streams`), as do each screen's Chromium profile and rendered backdrops; they are swept, not kept. Deleting the data folder deletes the library, singers, queue and installed plugins; back it up first ([[Data and Persistence]]).
+Encoded streams are scratch and live under the system temp folder (`khost-streams`), as do each screen's Chromium profile (on Linux, a private `khost-screen` folder under `$XDG_RUNTIME_DIR` or `~/.cache` instead, [[Screens and Casting]]) and rendered backdrops; they are swept, not kept. At startup a stream or backdrop folder is deleted when the KHost that made it is gone, or when nothing has written to it for a day even if its process number is running again (numbers are reused), or when it names no owner and is an hour old. Deleting the data folder deletes the library, singers, queue and installed plugins; back it up first ([[Data and Persistence]]).

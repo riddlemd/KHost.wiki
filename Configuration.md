@@ -117,7 +117,7 @@ A host's overrides are a sparse set of venue settings that apply at **every** ve
 
 - With a host picked, Edit Venue shows tonight's values (venue with the host's on top) and a split Save: **Save for <host>** stores the changed and kept rows as the host's; **Save to <venue>** stores the changed rows on the venue and drops the host's value from each. Name, enabled and notes only ever go to the venue.
 - Rows the host overrides carry a marker, and areas show how many of the host's own settings they hold.
-- The shortcuts on the console (stop after the last lyric, the break music bar's choices, the color-blind toggle) save the same way: to the picked host from the first click, else to the venue.
+- The shortcuts on the console (stop after the last lyric, the break music bar's choices, the color-blind toggle, the lyrics offset stepper) save the same way: to the picked host from the first click, else to the venue.
 - A grouped setting, such as the screen layout or the rotation, overrides as a whole.
 - With no host picked, everything edits the venue.
 

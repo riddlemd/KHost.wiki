@@ -78,7 +78,7 @@ The catalog is `plugins.json` in the public repo [riddlemd/KHost.Releases](https
 
 A plugin runs in-process with the host's own access, so the catalog is the trust root and a release is only offered when it is served over **https** and carries a **`sha256`**. On install the host:
 
-1. downloads the asset with no credentials, hashing it as it streams (a payload over 64 MB is refused);
+1. downloads the asset with no credentials, hashing it as it streams (a payload over 64 MB is refused; a download that receives no data for 30 seconds fails, and Install can be pressed again);
 2. refuses it unless the hash matches the one the catalog published;
 3. checks every zip entry for a path escaping the destination **before writing any of them**, and caps the expanded size;
 4. reads the `manifest.json` inside and requires its `id` to match the catalog entry and the contracts it needs to be ones this host has;
@@ -89,6 +89,8 @@ Any failure leaves the installed plugin untouched.
 ### Staging and the restart
 
 Nothing installs into a running host: plugins load at startup, and on Windows a loaded assembly is locked. A verified payload is parked in `plugins-staging/` — a **sibling** of `plugins/`, since the loader treats every subdirectory of `plugins/` as a plugin — and applied on the next start, before discovery. Until then the row reads *Restart to install*, with an **Undo** that drops the payload. Applying a payload never stops startup: one that cannot be applied is set aside as `<id>.failed/` with an `error.txt` and is not retried. An update replaces the plugin wherever it sits, including a hand-dropped copy in a differently named folder.
+
+An update never deletes the old copy before the new one is in. Each old copy is moved aside into staging as `.old-<folder>`, the update is moved into `plugins/`, and only then are the old copies deleted; if anything fails first, they are put back. A start that died halfway is finished or undone at the next start: a `.old-*` copy whose plugin is now installed nowhere is put back, otherwise it is deleted. A `plugins/<id>` folder with no readable manifest (left by a failed delete) is treated as leftovers and cleared the same way, so it never blocks an install. Staging runs before there is a logger, so it returns plain-English notes that `PluginInitializer` logs.
 
 Removing a plugin works the same way: it is marked, and the folder is deleted on the next start. Its settings are kept, so reinstalling restores them.
 

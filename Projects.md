@@ -36,8 +36,8 @@ The Chromecast display provider and the media providers are not projects in this
 
 | Project | Role |
 |---|---|
-| `KHost.UnitTests` | xUnit + NSubstitute + bUnit. Hermetic, no skips; mirrors the `src/` layout, and repositories run against real in-memory SQLite. Also holds the repository-wide rules (licence boundary, async method naming, the analyzer checks); a new project must be a `ProjectReference` of it to be covered. See [[Testing]]. |
-| `KHost.IntegrationTests` | xUnit tests that drive real external tools: ffmpeg encodes, hardware video encoders, the OS secret store. Needs ffmpeg/ffprobe; tests for another OS's secret store, or an encoder the machine cannot run, skip. See [[Testing]]. |
+| `KHost.UnitTests` | xunit v3 + NSubstitute + bUnit. Hermetic, no skips; mirrors the `src/` layout, and repositories run against real in-memory SQLite. Also holds the repository-wide rules (licence boundary, async method naming, the analyzer checks); a new project must be a `ProjectReference` of it to be covered. See [[Testing]]. |
+| `KHost.IntegrationTests` | xunit v3 tests that drive real external tools: ffmpeg encodes, hardware video encoders, the OS secret store. Needs ffmpeg/ffprobe; tests for another OS's secret store, or an encoder the machine cannot run, skip. See [[Testing]]. |
 
 ## Licences
 

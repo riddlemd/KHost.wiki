@@ -17,6 +17,8 @@ dotnet test tests/KHost.UnitTests --filter "FullyQualifiedName~Name"
 dotnet test KHost.slnx
 ```
 
+The .NET suites run on **xunit v3** through the `xunit.v3.mtp-off` package, not plain `xunit.v3`: it stays on VSTest, so `dotnet test` with `--filter`, `--blame-hang-timeout` and `--logger trx` works as written here and in CI. Plain `xunit.v3` runs on Microsoft.Testing.Platform, which the .NET 10 SDK's `dotnet test` won't start. Both test projects are executables (`OutputType Exe`, as xunit v3 requires) and turn off analyzer rule xUnit1051 (pass `TestContext.Current.CancellationToken`) on purpose.
+
 Build first with `(cd src/KHost.UserInterface && npm install)` — the UI build runs `copy:vendors` and fails without `node_modules`. When the IDE holds `bin/`, add `"-p:BaseOutputPath=./obj/_build"` as the build does (see [[Development]]).
 
 There are three suites:
@@ -33,7 +35,7 @@ The CI workflow (run by hand from the Actions tab) builds and runs the screen sc
 
 ## KHost.UnitTests
 
-xUnit + NSubstitute, with bUnit for components. The suite is deliberately skip-free.
+xunit v3 + NSubstitute, with bUnit for components. The suite is deliberately skip-free.
 
 - **Layout:** a test file mirrors its subject's path (`Domain/Services/Foo.cs` → `Domain/Services/FooTests.cs`); split by aspect (`Foo<Aspect>Tests.cs`) once a file passes about 600 lines. A test spanning several services lives in the owning layer's folder, named for the behaviour.
 - **Naming:** the name states the observable behaviour and reads as a sentence, with underscores for spaces — `Member_Scenario_Outcome` when one member is under test, `Scenario_Outcome` when the subject is a class or a flow. Never name the implementation (`_CallsRepository`).
@@ -54,7 +56,7 @@ Notable infrastructure:
 
 ## KHost.IntegrationTests
 
-Tests that drive real external tools, each guarding its own presence:
+Tests that drive real external tools, each guarding its own presence. Most guards are fact attributes (`RequiresFfmpegFact`, `RequiresKeychainFact`, …) that skip before the test starts; a test that can only decide while running skips with xunit v3's `Assert.Skip`, `Assert.SkipUnless` or `Assert.SkipWhen` (there is no `SkippableFact`). Only this suite skips:
 
 - **ffmpeg / ffprobe tests** (the `HlsMediaStreamService…` encode, burn-in and stem tests, `AudioTrackMixTests`, `CdgMediaProbeTests`, `FfprobeMediaProbeTests`, `SongLevelsServiceTests`, `VideoBackdropServiceTests`…) run the real programs, found on `PATH`, and skip when ffmpeg is not installed. The open-codec test also needs a build with `libvpx-vp9` and `libopus`.
 - **Hardware encoder tests** (NVENC, AMF, Quick Sync, VideoToolbox, Media Foundation) each skip on a machine that cannot run that encoder.

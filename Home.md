@@ -1,6 +1,6 @@
 # KHost
 
-Open-source karaoke hosting software built on **.NET 10**. KHost pairs a host console for running the night (singers, songs, playback) with a local screen app that shows the song to the room. Installers are published for Windows (x64) and macOS (Apple silicon); Linux runs from source.
+Source-available karaoke hosting software built on **.NET 10**. KHost pairs a host console for running the night (singers, songs, playback) with a local screen app that shows the song to the room. Installers are published for Windows (x64) and macOS (Apple silicon); Linux runs from source.
 
 KHost is two programs:
 
