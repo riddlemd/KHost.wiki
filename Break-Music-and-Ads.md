@@ -89,9 +89,9 @@ Only one ad playlist runs per venue at a time: `VenueSettings.AdPoolId`, null me
 | `HostOnly` | Never on its own — the host presses the button |
 | `EveryNPerformances` | After every N songs (`AdTriggerInterval`; default 4) |
 | `EveryNMinutes` | On a clock, N minutes since the last ad |
-| `OnIdle` | Whenever the queue of songs has run dry |
+| `OnIdle` | **After the last queued song**: one ad as the queue runs dry, not repeated while it stays empty |
 
-`OnIdle` counts songs, not singers: a singer whose last song just ended stays in the queue, so it fires when no song is queued. An interval below 1 is held at 1, so a hand-edited zero does not fire after every song. The clock starts at launch, so every-N-minutes counts from opening rather than firing into the first gap of the night.
+`OnIdle` counts songs, not singers: a singer whose last song just ended stays in the queue, so it fires when no song is queued. The console calls it "After the last queued song". An interval below 1 is held at 1, so a hand-edited zero does not fire after every song. The clock starts at launch, so every-N-minutes counts from opening rather than firing into the first gap of the night.
 
 Counters only move on an ad that actually reached the screen — a refusal (no screen connected, a song loaded, a broken file, an entry that cannot be resolved) leaves it due so the next gap tries again rather than skipping the slot. The host's play-ad button plays the next entry now under the same refusals; the button appears only when the venue has an ad playlist that resolves.
 
@@ -99,7 +99,27 @@ Ads run in the gap *before* break music comes back: the song's end raises "perfo
 
 ### How long an ad runs
 
-The host clock ends an ad, whatever the underlying files are. The length is the entry's `Duration` when set; otherwise a video ad runs its own length, an ad with a voiceover spot runs the audio's length minus its start offset, and a still with no voiceover runs the default (`Ads:DefaultDuration`, App Settings, 10 s unless changed). A still's own imported duration is deliberately not read.
+The host clock ends an ad, whatever the underlying files are.
+
+- **A video ad runs to its own end.** Its length is the video's; a separate voiceover longer than the video is cut when the video ends. Edit Playlist disables **Duration** for a video of known length and saves none.
+- **Everything else** uses the entry's `Duration` when set: stills, sound-only ads, and a video whose length is unknown (none stored, or zero). Without one, an ad with a voiceover runs the audio's length minus its start offset, and a still with no voiceover runs the default (`Ads:DefaultDuration`, App Settings, 10 s unless changed, read per ad so a change applies on save). A still's own imported duration is deliberately not read.
+
+### An ad that cannot play
+
+An ad line that cannot play is passed over: missing media, not Ready, no length, a voiceover start at or past the clip's end, or a file that won't open. It is logged once and another line is picked, until every distinct line the playlist can return (nested playlists included) has been tried. Only then does the gap go without an ad.
+
+### Stopping and naming an ad
+
+- **Stop.** While an ad is on, Now Playing shows the song's **Stop** button (no Pause or seek). It fades the picture's sound and the voiceover over the venue's Stop fade, then ends the ad the way a finished ad ends: break music comes back, and no singer is dequeued or rotated. Stop is disabled while the ad is still starting and while its fade runs.
+- **Now Playing** reads "Ad playing:" followed by the ad's name: the picture's title, else the sound's, so a voiceover-only ad is named too.
+- **Taking turns with songs.** An ad asked for while a song is loaded or loading is refused at once, never queued behind it. If the screen goes away during an ad, the ad ends as a finished one does.
+- **One ad replacing another.** A still or sound-only ad that replaces a video ad stops the video first. A silent still replacing an ad with sound brings break music back under it.
+
+### Editing ad playlists
+
+- A playlist cannot be deleted while another playlist contains it; the manager names the playlists that do. Otherwise deleting it clears it from every venue and from hosts' overrides.
+- Deleting a media row removes the sound-only lines that used it as their voiceover, and clears the voiceover from lines that also have a picture.
+- Edit Playlist says when a name is missing, and its number boxes show the value actually saved after a clamp or a refusal.
 
 ### Images
 

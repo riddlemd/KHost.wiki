@@ -51,13 +51,13 @@ Only one instance runs per data folder (an exclusive `.instance.lock` file there
 
 Until a venue exists, every console page redirects to the setup wizard at `/setup`. Its steps, in order:
 
-1. **Choose Backgrounds** — which shipped visualisation playlist new venues start on (Basic or Advanced), with previews.
-2. **Choose a Placeholder Image** — optional; shown on the screen while nothing plays.
+1. **Choose Backgrounds** — which shipped visualisation playlist the first venue starts on (Basic or Advanced), with previews.
+2. **Choose a Placeholder Image** — optional; the first venue shows it on the screen while nothing plays.
 3. **Configure Venue** — the first venue's name (up to 32 characters) and whether to clear the queue when closing.
 4. **FFmpeg** — checks for FFmpeg and, if it is missing and a download exists for this computer, downloads it. "Continue without" skips it; songs will not play until FFmpeg is installed.
 5. **Import Media Library** — browse for your karaoke folder and import; **Finish Setup** lands on the console.
 
-If a venue already exists (an interrupted earlier run), steps 1–3 are skipped. Backgrounds and the placeholder image can be changed later under App Settings → New venues, or per venue in Edit Venue ([[Configuration]]). There is no account to create: KHost has no sign-in ([[Users and Permissions]]).
+If a venue already exists (an interrupted earlier run), steps 1–3 are skipped. Steps 1 and 2 only set up that first venue; nothing is kept as an app setting, so closing the wizard partway means it asks again next time. Change them later per venue in Edit Venue → Screen ([[Configuration]]). A venue added afterwards starts on Basic Backgrounds with no placeholder image, unless it is cloned from another venue. There is no account to create: KHost has no sign-in ([[Users and Permissions]]).
 
 ## Where the data lives
 

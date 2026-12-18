@@ -39,6 +39,17 @@ The Windows build of a release is a GitHub release (tag `vX.Y.Z`) holding what `
 
 **macOS assets are not built by this workflow.** The release workflow runs on Windows and publishes the Windows files only. The Apple-silicon installer and portable zip (`KHost.App-osx-Setup.pkg`, `KHost.App-osx-Portable.zip`, signed and notarized) and their `releases.osx.json` feed file are built and uploaded to the same release separately. There is no Linux download; Linux runs from source.
 
+## Publishing the contracts
+
+`KHost.Abstractions` and `KHost.Common`, the packages plugins build against ([[Plugins]]), go to nuget.org from `.github/workflows/publish-contracts.yml`, separately from the app release:
+
+- **Trigger.** Pushing a tag `contracts-v<ContractsVersion>` (for example `contracts-v1.6.0`). The workflow refuses a tag that does not match `<ContractsVersion>` in `Directory.Build.props`.
+- **Steps.** It runs the contracts' own tests (Common, Abstractions, the analyzer and naming rules), packs both packages, checks both are there at that version, and pushes `KHost.Abstractions` before `KHost.Common`.
+- **No key stored anywhere.** It signs in with nuget.org Trusted Publishing (`NuGet/login`, `id-token: write`). The nuget.org policy "KHost contracts" under the `MiDri` account allows only this repository, this workflow file and those two package ids. The repo secret `NUGET_USER` names the account.
+- **Dry run.** Start it by hand from the Actions tab with **push** off: it tests and packs, and pushes nothing.
+
+**When.** Push the tag with the KHost release that ships that contracts version, never before and never for a version an earlier release already shipped (`git show v<x>:Directory.Build.props` tells). A plugin built on a version runs only on a host that has it, and nuget.org never lets a published version change or be deleted (it can only be unlisted). 1.6.0, with KHost 2.6.0, is the first version published.
+
 ## Cutting a release or a test build
 
 Releases come from `main` and are made by pushing a tag, handled by [`release.yml`](https://github.com/riddlemd/KHost/blob/main/.github/workflows/release.yml):

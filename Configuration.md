@@ -49,7 +49,7 @@ Two environment variables sit outside configuration: `KHOST_DATA_ROOT` moves the
 
 ## The settings overlay (`cache/settings.json`)
 
-**App Settings** (settings menu → App Settings) never rewrites `appsettings.json`. It writes a config-shaped overlay, `cache/settings.json` in the data folder, registered as the last configuration source with reload-on-change, so most values apply the next time they are read. The overlay also keeps keys put there by hand (a log level, `Secrets:Store`). Settings are in five areas, each with panels, and a search box in the page header:
+**App Settings** (settings menu → App Settings) never rewrites `appsettings.json`. It writes a config-shaped overlay, `cache/settings.json` in the data folder, registered as the last configuration source with reload-on-change, so most values apply the next time they are read. The overlay also keeps keys put there by hand (a log level, `Secrets:Store`). Settings are in four areas, each with panels, and a search box in the page header:
 
 | Area → panel | Overlay keys | Applies |
 |---|---|---|
@@ -59,7 +59,6 @@ Two environment variables sit outside configuration: `KHOST_DATA_ROOT` moves the
 | Screen & playback → Screens | `LocalScreen:LaunchOnStartup` — open a screen when KHost starts | next start |
 | Screen & playback → Video | `MediaStream:Encoder`, `GraphicsScaleHeight`, `SegmentSeconds` | next song / on save |
 | Screen & playback → Break music, Ads | `BreakMusic:Provider`, `Ads:DefaultDuration` | on save |
-| New venues | `Venues:NewVenueBackgrounds` (Basic or Advanced), `NewVenuePlaceholderImageId`, `NewVenuePlaceholderImageScaling` — what a venue starts with when added | for venues added afterwards |
 | Media & system → Media | `Plugins:MediaDirectory` | on save, next download |
 | Media & system → FFmpeg | `FFmpegPath`; status and an Install FFmpeg button (Windows x64, macOS) | on save; the status is re-checked |
 | Media & system → Updates | `Updates:Automatic` (default on), `Updates:Channel` (`Stable` default, or `Test`), a Check for updates button | next start / next check |
@@ -68,6 +67,8 @@ Two environment variables sit outside configuration: `KHOST_DATA_ROOT` moves the
 `LaunchOnStartup` and `Updates:Automatic` are read once at launch, so saving them shows a "Changes take effect after restarting KHost" notice. Switching the channel from Test back to Stable also writes `Updates:DowngradeToStable`, a request to the next update check ([[Updates and Releases]]).
 
 A refused save writes nothing; the page puts back only the one setting that was refused and keeps everything else as typed.
+
+There is no "New venues" area any more (removed after 2.5.0). **Add Venue** starts a venue on Basic Backgrounds with no placeholder image; to start one from another venue's settings, use **Clone this venue** in the Venues Manager. The setup wizard's Backgrounds and Placeholder Image choices go straight to the first venue it makes. Old `Venues:NewVenue*` keys left in `settings.json` are ignored.
 
 ## Per-venue settings (Edit Venue)
 
@@ -91,6 +92,7 @@ Many settings moved here from App Settings in 2.5.0 (night ends at, lyrics offse
 | `DefaultBackingVolume` | full | Where the backing voices start on a multi-track song nobody has mixed at this venue (0–100). |
 | `LyricsOffsetMilliseconds` | 0 | Moves the words against the music, up to ±2 s; positive shows them later. |
 | `ColorBlindFriendlyLyrics` | off | Moves apart timed-lyric colors a color-blind viewer would confuse. |
+| `LyricWordFilterEnabled` | off | **Word filter** (Songs & music): replaces listed words in timed lyrics, on the screen and in burned-in words alike. See [Word filter](#word-filter). |
 | `BreakMusicFadeSeconds` | 1.5 s | Fade for break music going down and coming back. |
 | `BreakMusicDuringSong` | same track | What a singer's song does to break music: stop and carry on with the same track, stop and play a new one, or keep it playing silent. |
 | `CrossfadeIntoBreakMusic` | off | Bring break music in under a singer's song as it fades out. |
@@ -107,6 +109,16 @@ Many settings moved here from App Settings in 2.5.0 (night ends at, lyrics offse
 | `QrCodeSource` | none | Which plugin's QR code the screen draws. |
 | `ScreenLayout`, `Marquee*`, theme and lyric colors | unset | How the screen looks; unset colors fall back to the screen's own. |
 
+### Word filter
+
+Edit Venue → Songs & music → **Word filter** has a **Replace words in the lyrics** switch (off by default) and a **Word → Shown instead** table (`LyricWordReplacements`).
+
+- **Starting list.** The table starts as a built-in list of slurs, taken from [dsojevic/profanity-list](https://github.com/dsojevic/profanity-list) (MIT, credited in `THIRD-PARTY-NOTICES.md`). A venue that never edits it keeps following the built-in list, so a later version's additions reach it. Once edited or emptied, the list is the venue's own.
+- **Matching.** Whole words only, whatever the case or accents. It also catches stretched letters, look-alike characters (`daaamn`, `d4mn`), punctuation inside the word, plurals and possessives. It never matches part of another word and allows no misspellings. A leading or trailing `*` takes any start or ending (`damn*` finds `damned`).
+- **Replacement.** A blank replacement masks the word with `*`, one per letter. A replacement takes the sung word's case.
+- **Timing.** A word sung over several syllables is replaced across them, so the chase still runs and no timing moves.
+- **When it applies.** The filter runs first in `TimedLyricsService`, the one path both the screen and the burn-in read through, so every lyrics source is filtered the same way. A change reaches the song already up.
+
 "Ask before removing a singer / a queued song" and the screen-launch settings are App Settings, one answer for every venue; the `PromptBeforeRemoving*` fields remain on the venue only for old data.
 
 ### Hosts override venue settings
@@ -116,7 +128,7 @@ A **host** is a user in the built-in **Hosts** group ([[Users and Permissions]])
 A host's overrides are a sparse set of venue settings that apply at **every** venue: anything the host has not overridden still comes from the venue. One rule says where a change goes: **with a host picked, a change is theirs, unless Edit Venue's "Save to <venue>" is pressed.**
 
 - With a host picked, Edit Venue shows tonight's values (venue with the host's on top) and a split Save: **Save for <host>** stores the changed and kept rows as the host's; **Save to <venue>** stores the changed rows on the venue and drops the host's value from each. Name, enabled and notes only ever go to the venue.
-- Rows the host overrides carry a marker, and areas show how many of the host's own settings they hold.
+- Rows the host overrides carry a marker, and areas show how many of the host's own settings they hold. The Quick Settings **Host** row shows the host's name alone; hovering it tells how many of their own settings win over the venue's.
 - The shortcuts on the console (stop after the last lyric, the break music bar's choices, the color-blind toggle, the lyrics offset stepper) save the same way: to the picked host from the first click, else to the venue.
 - A grouped setting, such as the screen layout or the rotation, overrides as a whole.
 - With no host picked, everything edits the venue.

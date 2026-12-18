@@ -5,8 +5,10 @@ KHost loads drop-in plugins at startup. A plugin is a folder containing a `manif
 ## Contracts
 
 - A plugin takes a `PackageReference` on `KHost.Abstractions` (and `KHost.Common` if it wants the helpers), never a `ProjectReference` into the KHost repo. It references them with `ExcludeAssets="runtime"` and ships neither: the package trims them, and any `Microsoft.Extensions.*` assembly, from its output, and the plugin's load context hands it the host's own copies (an `IOptionsMonitor` from another copy would be a different type). A plugin's *test* project keeps them.
-- While the packages are unpublished, `./build/pack-contracts.sh` packs both into a local folder feed (`dotnet nuget add source ~/.nuget/khost-local -n khost-local`, once per machine). It clears the matching global-packages entries first, because NuGet never re-reads an extracted version.
-- `<ContractsVersion>` in [`Directory.Build.props`](https://github.com/riddlemd/KHost/blob/main/Directory.Build.props) (currently **1.5.0**) versions both packages as semver, and is the host's runtime gate.
+- **On nuget.org from 1.6.0.** Both packages are published by `.github/workflows/publish-contracts.yml` when a `contracts-v<ContractsVersion>` tag is pushed (see [[Updates and Releases]]). The tag goes out with the KHost release that ships that version, never before: a plugin built on it runs only on a host that has it, and a published version can never be changed or deleted.
+- **Between releases**, `./build/pack-contracts.sh` packs both into a local folder feed (`dotnet nuget add source ~/.nuget/khost-local -n khost-local`, once per machine), so a plugin can build against unreleased contracts. It clears the matching global-packages entries first, because NuGet never re-reads an extracted version.
+- `<ContractsVersion>` in [`Directory.Build.props`](https://github.com/riddlemd/KHost/blob/main/Directory.Build.props) (currently **1.6.0**, shipping with KHost 2.6.0; 2.5.0 shipped 1.5.0) versions both packages as semver, and is the host's runtime gate.
+  - **1.6.0** adds `LyricLine.Alignment` (see [Lyrics-file plugins](#lyrics-file-plugins)), Common's lyrics-file helpers, the word filter's `LyricWordReplacements` and the venue fields added after 2.5.0.
   - **Major** — a break: removing or renaming anything, changing a signature a plugin calls or implements (an added optional parameter included), a member without a default body on an extension point, a changed enum value.
   - **Minor** — an addition: a new type, message or appended enum value, a member on a host-implemented interface, a defaulted member on an extension point, an optional model field.
   - **Patch** — a behaviour fix in `KHost.Common` with no change of shape.
@@ -63,6 +65,29 @@ The loader binds every interface marked `[PluginExtensionPoint]` that a plugin t
 - **`IPluginButtonHandler`** — runs the buttons declared in the manifest.
 
 Beyond these, a plugin can contribute QR codes, console themes, Sound Board clips and import formats through the manifest, ask for text with `IInteractionDispatcher`, show a table with `ShowPluginTableRequest`, tell the host something with `IFlashService`, and hand downloads to `IMediaAcquisitionService`. A failure the host can act on is reported with `KHostException`.
+
+### Lyrics-file plugins
+
+A format plugin adds no catalog and no search. It implements `ITimedLyricsProvider`, claims a song that has a lyrics file of the same name beside it (`Song.mp3` + `Song.lrc`), and converts that file to the same `TimedLyrics` every other source gives. The screen, the burned-in words, the word filter, the lyrics offset, lead-ins, the progress bar, duet lanes and "stop after the last lyric" then treat it exactly like a KaraFun song. Short mode needs a beat grid only KaraFun files carry, so it is not offered for these songs.
+
+The official ones, one repository per format, each MIT and needing KHost 2.6.0:
+
+| Plugin | Repository | Reads |
+|---|---|---|
+| LRC Lyrics | [KHost.Plugins.Lrc](https://github.com/riddlemd/KHost.Plugins.Lrc) | `.lrc`: plain, Enhanced (`<mm:ss>` per word) and ESLyric |
+| ASS Karaoke Lyrics | [KHost.Plugins.Ass](https://github.com/riddlemd/KHost.Plugins.Ass) | `.ass` / `.ssa` with `\k` karaoke timing, including Karaoke Mugen templater files |
+| TTML Lyrics | [KHost.Plugins.Ttml](https://github.com/riddlemd/KHost.Plugins.Ttml) | `.ttml` / `.dfxp`, including Apple Music-style word timing and background vocals |
+| WebVTT Lyrics | [KHost.Plugins.WebVtt](https://github.com/riddlemd/KHost.Plugins.WebVtt) | `.vtt` with inline word timestamps, including YouTube's rolling auto-captions |
+
+Helpers in `KHost.Common/Lyrics` (1.6.0) keep these plugins small and consistent:
+
+- **`LyricSidecar.Find(song, ".ext", ...)`** — the lyrics file beside a song, from `CanProvide`. Only plain audio and video are claimed, never a song with CD+G graphics. The exact file name is tried first, and the CD+G check runs only once a lyrics file is there: the host asks every plugin about every song it reads words for, so a folder listing per ask would scan the KJ's whole library folder. `LyricSidecar.ReadAsync` reads it under a size limit (1 MB by default).
+- **`LyricText.Decode(bytes)`** — a byte-order mark first, then strict UTF-8, then Latin-1.
+- **`LyricSyllables.SpreadByLength`** — spreads a line timed only as a whole across its words by length, so the chase still sweeps the line.
+
+**Placing a line.** `LyricLine.Alignment` (`LyricAlignment`: `Start`, `Center` or `End`) says where the words sit inside the line's box. It is read in the song's direction, so a right-to-left line at `Start` sits against the box's right edge. The screen and the painter size a line to its box's height, shrink it only to fit the width, then place it. A plugin with no positions of its own gives each line a full-width box with `Center` and never guesses how wide the words draw. `Start` is the default, so older providers draw as they always have, and a host older than 1.6.0 draws every line at `Start`.
+
+**Errors.** A file that cannot be read or makes no sense is logged as a warning naming the song, and the plugin returns no lyrics; the song plays as it would without the plugin. Only a cancellation is passed on.
 
 ### Built-in queue rotation
 

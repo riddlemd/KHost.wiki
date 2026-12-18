@@ -39,7 +39,7 @@ More pictures of the console and the room screen: [[Screenshots]].
 - **Now Playing** — play, pause, stop (with a fade) and seek; per-song key (±6 semitones), tempo (±50%) and, where a song has stems, the level of each voice.
 - **Venues, and hosts who override them** — each venue keeps its own rules and the look of its screen. Several people can host; a host keeps their own versions of venue settings, which apply at every venue ([[Configuration]]).
 - **The screen** — laid out per venue in Edit Venue → Screen: marquee, QR codes, song and singer badges, a lyric progress bar and the "Up next" card around the words, with a live preview. The local screen can play a library video or a visualisation under the words.
-- **Lyrics** — a provider's timed lyrics are drawn on the screen, or burned into the video for a display that cannot draw them. Plain-text lyrics come from [LRCLIB.NET](https://lrclib.net).
+- **Lyrics** — a provider's timed lyrics are drawn on the screen, or burned into the video for a display that cannot draw them. Plugins add lyrics files beside a song (LRC, ASS, TTML, WebVTT), and a per-venue word filter can replace listed words. Plain-text lyrics come from [LRCLIB.NET](https://lrclib.net).
 - **Break music and ads** — between singers KHost fills the room from break music; a venue can choose an ad playlist that plays in the gap after a performance, never over one ([[Break Music and Ads]]).
 - **Sound Board** — pads of short sounds to play over the room from the console, with a volume per pad. Plugins can ship sound packs.
 - **Tips and history** — tips are recorded, in whole cents, against the singer and the venue they were taken at; performance history shows each singer's songs with tonight's and all-time totals. "Tonight" ends at a per-venue time (4:00 am unless the venue sets one), not at midnight.
@@ -64,7 +64,7 @@ There is no sign-in: the console answers only on the machine it runs on ([[Users
 | Burned-in lyrics | SkiaSharp and HarfBuzz paint the words into the encode |
 | Database | SQLite via Entity Framework Core 10 |
 | Installs and updates | [Velopack](https://velopack.io) |
-| Plugin contracts | `KHost.Abstractions` and `KHost.Common` (MIT, NuGet packages; `ContractsVersion` 1.5.0) |
+| Plugin contracts | `KHost.Abstractions` and `KHost.Common` (MIT, NuGet packages; `ContractsVersion` 1.6.0) |
 | Secrets | `KHost.Secrets`: Credential Manager on Windows, the Secret Service on Linux, owner-only files on macOS |
 | Observability | Serilog, OpenTelemetry (OTLP) |
 | Styling | Sass (SCSS), BEM naming with a `kh-` prefix, Bootstrap Icons |

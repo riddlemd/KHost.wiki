@@ -60,7 +60,7 @@ dotnet build KHost.slnx "-p:BaseOutputPath=./obj/_build"
 
 ### Packing the contracts locally
 
-`KHost.Abstractions` and `KHost.Common` are the NuGet packages plugins build against. To try a change in a plugin before they are published:
+`KHost.Abstractions` and `KHost.Common` are the NuGet packages plugins build against, published to nuget.org with each KHost release that changes them ([[Updates and Releases]]). To try a change in a plugin before it is released:
 
 ```bash
 dotnet nuget add source ~/.nuget/khost-local -n khost-local   # once per machine
